@@ -18,4 +18,4 @@ Your task in short: close out the v1.2 update after U1–U19:
 
 Deliverable: U20_FINAL_AUDIT.md (workspace/memory) plus the memory updates and final user summary. Be honest: disclose every unverified item.
 
-Rules recap: do NOT let worker agents edit task*.txt / fuction.txt / overall.txt; never create GitHub repos, push remotes, upload anything or install software without permission; never write secrets/tokens in memory/files; work strictly under /var/jb; report honestly.
+Rules recap: do NOT let worker agents edit task*.txt / fuction.txt / overall.txt; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never write secrets/tokens in memory/files; work strictly under /var/jb; report honestly.

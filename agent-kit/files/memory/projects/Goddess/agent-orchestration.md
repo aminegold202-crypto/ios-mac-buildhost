@@ -36,4 +36,5 @@ Completed evidence before this run: A01_NOTES.md (10.7 KB), A02_CARD_EFFECTS.md 
 - Rollback/sync snapshots: `/var/jb/tmp/goddess/agents_state3.tgz` (7.5 MB), `oc_state3.db.gz` (3.9 MB).
 
 ## Tailscale / action lifetime
-- Workflow already has `timeout-minutes: 355` (~5h55m) and a while-true loop supervising tunnel/frpc. Early 1-3h endings were caused by the old rotation loop cancelling runs, not a connection drop; same-action controller no longer cancels. No Tailscale key needed for now; user offered one as backup if relay actually drops.
+- Workflow has `timeout-minutes: 350` and a while-true loop supervising the tunnel. With the `TAILSCALE_AUTHKEY` repo secret present, `start-rdp.ps1` joins each run to the user's tailnet as `rdp-<runid>` with a unique stable `100.x` IP (RDP 3389, SSH 22); phone has Tailscale.app on the same tailnet. Old public tunnel backends remain only as legacy fallback (pinggy expires in 60 min, tunel.live drops after ~20 min; freefrp.com/OpenPort are stable but share fixed IPs).
+- Every action must have its own distinct IP; do not reuse another active action's IP. OpenCode permissions default to auto-accept via `cli.json` (`session.permissions=autoaccept`) plus allow-all `permissions` in `opencode.json`.

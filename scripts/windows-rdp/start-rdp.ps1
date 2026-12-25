@@ -1134,6 +1134,124 @@ function Update-PinggyTunnel {
 }
 
 # ---------------------------------------------------------------------------
+# Backend: Tailscale (private tailnet, unique 100.x IP per run, no expiry)
+# ---------------------------------------------------------------------------
+$script:tailscaleExe = "C:\Program Files\Tailscale\tailscale.exe"
+
+function Ensure-TailscaleInstalled {
+  if (Test-Path -LiteralPath $script:tailscaleExe) { return $true }
+  $installer = Join-Path $env:TEMP "tailscale-setup.exe"
+  Write-Log "Downloading Tailscale installer..."
+  Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe" -OutFile $installer -UseBasicParsing -TimeoutSec 180
+  $p = Start-Process -FilePath $installer -ArgumentList @("/quiet") -Wait -PassThru
+  Write-Log "Tailscale installer exit=$($p.ExitCode)"
+  Start-Sleep -Seconds 4
+  if (-not (Test-Path -LiteralPath $script:tailscaleExe)) {
+    $alt = Get-ChildItem "C:\Program Files*\Tailscale" -Recurse -Filter tailscale.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($alt) { $script:tailscaleExe = $alt.FullName }
+  }
+  return (Test-Path -LiteralPath $script:tailscaleExe)
+}
+
+function Reset-TailscaleState {
+  try { Stop-Service Tailscale -Force -ErrorAction SilentlyContinue } catch {}
+  try { Get-Process tailscale-ipn, tailscaled -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue } catch {}
+  Start-Sleep -Seconds 2
+  try {
+    if (Test-Path -LiteralPath "C:\ProgramData\Tailscale\server-state.conf") {
+      Remove-Item -Force -LiteralPath "C:\ProgramData\Tailscale\server-state.conf" -ErrorAction SilentlyContinue
+    }
+  } catch {}
+  try {
+    Get-ChildItem "C:\ProgramData\Tailscale" -Directory -Filter "profile-data*" -ErrorAction SilentlyContinue | ForEach-Object {
+      Remove-Item -Recurse -Force -LiteralPath $_.FullName -ErrorAction SilentlyContinue
+    }
+  } catch {}
+  try { Start-Service Tailscale -ErrorAction SilentlyContinue } catch {}
+  Start-Sleep -Seconds 4
+}
+
+function Get-TailscaleInfo {
+  try {
+    $out = & $script:tailscaleExe status --json 2>$null | Out-String
+    if (-not $out) { return $null }
+    return ($out | ConvertFrom-Json)
+  } catch {
+    return $null
+  }
+}
+
+function Initialize-Tailscale {
+  param([string]$AuthKey, [string]$HostName = "")
+  if (-not (Ensure-TailscaleInstalled)) { throw "Tailscale installation failed." }
+  try { Get-Process tailscale-ipn -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue } catch {}
+  Reset-TailscaleState
+  if (-not $HostName) {
+    if ($env:GITHUB_RUN_ID) { $HostName = "rdp-$($env:GITHUB_RUN_ID)" } else { $HostName = "rdp-" + $env:COMPUTERNAME.ToLower() }
+  }
+  Write-Log "Joining Tailscale tailnet as $HostName..."
+  $upOut = & $script:tailscaleExe up --unattended "--auth-key=$AuthKey" "--hostname=$HostName" "--accept-routes=false" "--accept-dns=false" 2>&1 | Out-String
+  if ($upOut) {
+    $flat = ($upOut -replace "`r?`n", " ").Trim()
+    if ($flat.Length -gt 300) { $flat = $flat.Substring(0, 300) }
+    Write-Log ("Tailscale up: " + $flat)
+  }
+  $ip = ""
+  for ($i = 0; $i -lt 30; $i++) {
+    Start-Sleep -Seconds 2
+    $o = & $script:tailscaleExe ip -4 2>$null
+    $line = @($o | Where-Object { $_ -match '^100\.' }) | Select-Object -First 1
+    if ($line) {
+      $ip = $line.Trim()
+      $info = Get-TailscaleInfo
+      if ($info -and $info.BackendState -eq "Running" -and $info.Self -and $info.Self.Online) { break }
+      if ($i -ge 12) { break }
+    }
+  }
+  if (-not $ip) { throw "Tailscale did not assign an IPv4 address." }
+  $tunnel = @{
+    Backend = "tailscale"
+    IP = $ip
+    RdpHost = $ip
+    SshHost = $ip
+    RdpPort = 3389
+    SshPort = 22
+    HostName = $HostName
+  }
+  if (-not (Test-TunnelEndpoints -Tunnel ([pscustomobject]$tunnel) -Attempts 10 -DelaySec 2)) {
+    throw "Tailscale endpoints did not become reachable."
+  }
+  return $tunnel
+}
+
+function Update-TailscaleTunnel {
+  param($Tunnel)
+  $info = Get-TailscaleInfo
+  $ok = $info -and $info.BackendState -eq "Running" -and $info.Self -and $info.Self.Online
+  if ($ok) {
+    $curIp = @($info.Self.TailscaleIPs | Where-Object { $_ -match '^100\.' }) | Select-Object -First 1
+    if ($curIp -and $curIp -ne $Tunnel.RdpHost) {
+      $Tunnel.IP = $curIp
+      $Tunnel.RdpHost = $curIp
+      $Tunnel.SshHost = $curIp
+      return $true
+    }
+    return $false
+  }
+  Write-Log "Tailscale disconnected; attempting reconnect..."
+  try {
+    $authKey = [string]$env:TAILSCALE_AUTHKEY
+    if ($authKey) {
+      try { Get-Process tailscale-ipn -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue } catch {}
+      & $script:tailscaleExe up --unattended "--auth-key=$authKey" "--hostname=$($Tunnel.HostName)" "--accept-routes=false" "--accept-dns=false" 2>&1 | Out-Null
+    } else {
+      & $script:tailscaleExe up --unattended 2>&1 | Out-Null
+    }
+  } catch {}
+  return $false
+}
+
+# ---------------------------------------------------------------------------
 # Address publishing / main lifecycle
 # ---------------------------------------------------------------------------
 function Publish-Address {
@@ -1165,6 +1283,7 @@ function Stop-Tunnel {
       "tunel" { Stop-ProcessTunnel -Tunnel $Tunnel }
       "freefrp" { Stop-FreeFrpTunnel -Tunnel $Tunnel }
       "pinggy" { Stop-ProcessTunnel -Tunnel $Tunnel }
+      "tailscale" { }
     }
   } catch {
     Write-Log "Tunnel cleanup error: $($_.Exception.Message)"
@@ -1178,6 +1297,7 @@ function Update-Tunnel {
     "tunel" { return (Update-TunelTunnel -Tunnel $Tunnel) }
     "freefrp" { return (Update-FreeFrpTunnel -Tunnel $Tunnel) }
     "pinggy" { return (Update-PinggyTunnel -Tunnel $Tunnel) }
+    "tailscale" { return (Update-TailscaleTunnel -Tunnel $Tunnel) }
   }
   return $false
 }
@@ -1219,7 +1339,21 @@ if (-not (Initialize-OwnJob)) {
   Write-Log "Warning: could not resolve current workflow job/check-run for IP claim coordination."
 }
 
+$tailscaleKey = [string]$env:TAILSCALE_AUTHKEY
 $tunnel = $null
+if ($tailscaleKey) {
+  Write-Log "TAILSCALE_AUTHKEY present; using Tailscale backend for this run."
+  try {
+    $candidate = Initialize-Tailscale -AuthKey $tailscaleKey
+    $tunnel = $candidate
+    Write-Log "Selected backend 'tailscale' with IP $($tunnel.IP)."
+  } catch {
+    Write-Log "Tailscale backend initialization failed: $($_.Exception.Message); falling back to public tunnel pool."
+    try { Stop-Tunnel -Tunnel $candidate } catch {}
+    $candidate = $null
+    $tunnel = $null
+  }
+}
 $failedIps = @()
 while (-not $tunnel) {
   $claim = Claim-PublicIp -Failed $failedIps
@@ -1244,6 +1378,14 @@ while (-not $tunnel) {
       $failedIps = @()
     }
   }
+}
+
+try {
+  $opencodeDataDir = "C:\ProgramData\opencode"
+  New-Item -ItemType Directory -Force -Path $opencodeDataDir | Out-Null
+  Set-Content -LiteralPath (Join-Path $opencodeDataDir "rdp-tunnel-ip.txt") -Value ([string]$tunnel.IP) -Encoding ascii
+} catch {
+  Write-Log "Could not record tunnel backend IP for VPN bypass: $($_.Exception.Message)"
 }
 
 Publish-Address -Tunnel $tunnel -Announce

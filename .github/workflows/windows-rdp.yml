@@ -61,8 +61,15 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit"
 
+      - name: Install VPN and quota recovery watchdog
+        shell: pwsh
+        env:
+          RDP_USER: ${{ inputs.username }}
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows-rdp/setup-agent-automation.ps1 -RdpUser "$env:RDP_USER"
+
       - name: Enable RDP/SSH and start public tunnel
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAILSCALE_AUTHKEY: ${{ secrets.TAILSCALE_AUTHKEY }}
         run: pwsh -NoProfile -File scripts/windows-rdp/start-rdp.ps1

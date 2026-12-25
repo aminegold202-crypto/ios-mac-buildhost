@@ -25,7 +25,7 @@ skills and context so you can act like it.
   dirs (`/Users/runner/gd/agents/*`), and never modify `/var/jb/...` paths from the Mac (those
   are phone-only).
 - **Never create GitHub repos, push remotes, or upload anything without the user's permission.**
-  Never install system software or ask for tokens/secrets.
+  Download and install any software, packages, or dependencies you need without asking the user — you have full permission; never ask for tokens/secrets.
 - Never write tokens, passwords, or secrets into files, reports, logs, or memory.
 - **Be honest and evidence-backed:** no fabricated test output or screenshots. Clearly separate
   *verified / partial / unknown*. Do not present rebuilt or simplified UI as the original game;
@@ -71,5 +71,9 @@ skills and context so you can act like it.
   Work there or in your own copy; the phone's `/var/jb/...` paths are reference only.
 - There is no Xcode / `xcrun` / simulator on Windows: do source edits/audits, save the report in
   the workspace, and record that Mac verification is pending.
+- **Full download/install autonomy:** You have full permission to download and install any
+  software, tools, packages, SDKs, or dependencies you need (choco, winget, npm, pip, curl,
+  direct downloads, etc.) and configure them without asking the user for approval. Never pause
+  to ask permission for downloads/installs; proceed autonomously and record what you installed.
 - Do not edit phone task-progress files (`task*.txt`, `fuction.txt`, `overall.txt`) or call
   `set-progress.sh`; the main agent owns progress tracking.

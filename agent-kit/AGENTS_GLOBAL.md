@@ -6,6 +6,7 @@ You are running inside a Windows RDP host, not the phone. Phone paths like `/var
 - **Memory workspace:** `C:\ProgramData\opencode\files\` (also copied to `~\.local\share\opencode\files\` at logon). Read `memory\user-preferences.md`, `memory\ACTIVE_TASK.md`, and the relevant `memory\projects\<name>\*.md` before starting.
 - **Skills installed globally:** `faithful-reconstruction`, `ios-port-playbook`, `session-continuity`, `task-progress`, `user-instructions-first`, plus REA's `reverse-engineer-anything` (in `C:\ProgramData\opencode\skills\` and `~\.config\opencode\skills\`).
 - **Windows limitation:** there is no Xcode / `xcrun` / iOS simulator here. Do the assigned source implementation/audit task in `C:\agent-kit` (or your own copy), save the required report (for example `A04_GAMEMENU.md`) in the workspace, and state clearly that `xcrun swiftc -parse` / simulator verification is pending on the Mac host.
+- **Full download/install autonomy:** You have full permission to download and install any software, tools, packages, SDKs, or dependencies you need (choco, winget, npm, pip, curl, direct downloads, etc.) and configure them without asking the user for approval. Never pause to ask permission for downloads/installs; proceed autonomously and record what you installed.
 - **Do not edit phone task files** (`task*.txt`, `fuction.txt`, `overall.txt`) and **do not call `set-progress.sh`** — the main phone agent owns progress tracking.
 
 # Global instructions

@@ -23,7 +23,7 @@ Verify: xcrun swiftc -parse Sources/*.swift must be clean; optionally sh build.s
 
 Deliverable: write A03_ROUND_END.md in your workspace root containing: audit summary with file:line, changes made (file:line + why), real verification commands/results, remaining gaps. Save/update it as you go so work survives interruptions. Finish with a concise summary message.
 
-Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, upload anything or install software without permission; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
+Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
 
 ---
 
@@ -46,7 +46,7 @@ Verify: xcrun swiftc -parse Sources/*.swift must be clean; optionally sh build.s
 
 Deliverable: write A04_GAMEMENU.md in your workspace root containing: what was implemented (file:line), exact changes + rationale including pause/resume timer handling, real verification commands/results, remaining gaps. Save/update it as you go so work survives interruptions. Finish with a concise summary message.
 
-Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, upload anything or install software without permission; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
+Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
 
 ---
 
@@ -69,7 +69,7 @@ Verify: xcrun swiftc -parse Sources/*.swift clean before/after source edits; rea
 
 Deliverable: write U16_SIM_SETTINGS_VERIFY.md in the workspace root: environment (host, simulator device/iOS), checklist of every check with PASS/FAIL and evidence (screenshot paths, log lines), bugs found + fixes (file:line) + re-verification, remaining gaps. Save/update it as you go. Finish with a concise summary message.
 
-Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, upload anything or install software without permission; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
+Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
 
 ---
 
@@ -92,7 +92,7 @@ Verify: xcrun swiftc -parse Sources/*.swift after source edits; real simulator r
 
 Deliverable: write U17_SIM_MATCH_E2E.md in the workspace root: environment, step-by-step E2E trace with PASS/FAIL evidence (screenshot names/paths, dg.log lines), bugs found + fixes (file:line) + re-verification, remaining gaps/unreachable items. Save/update it as you go. Finish with a concise summary message.
 
-Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, upload anything or install software without permission; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
+Rules recap: work only inside your workspace; never touch other agents' dirs or phone /var/jb paths; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
 
 ---
 
@@ -118,7 +118,7 @@ Verify: real exit codes + command output; `unzip -t` valid; phone-side size + sh
 
 Deliverable: write U18_DEVICE_BUILD.md in the workspace root: commands run + real output/exit status (build tail, package output), canonical IPA path/size/sha256/entry count, warnings/errors and handling, confirmation only one IPA exists. Save/update it as you go. Finish with a concise summary message.
 
-Rules recap: work only inside your workspace/build dir and the stated sync/fetch paths; never touch other agents' dirs; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, upload anything or install software without permission; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
+Rules recap: work only inside your workspace/build dir and the stated sync/fetch paths; never touch other agents' dirs; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
 
 ---
 
@@ -145,7 +145,7 @@ Your task in short: validate the delivered canonical IPA /var/jb/tmp/dg/DrunkenG
 
 Deliverable: write U19_IPA_VALIDATION.md in the workspace root: IPA path/size/sha256/entry count; table of checks with PASS/FAIL + evidence; disclosures (checks not run/why). Save/update it as you go. Finish with a concise summary message.
 
-Rules recap: work only in your workspace and the stated read-only IPA path; never touch other agents' dirs; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, upload anything or install software without permission; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
+Rules recap: work only in your workspace and the stated read-only IPA path; never touch other agents' dirs; do NOT edit task-progress files (task*.txt, fuction.txt, overall.txt) or call set-progress.sh; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never put secrets/tokens in files; be honest and evidence-backed (no fabricated output; separate verified / partial / unknown).
 
 ---
 
@@ -169,5 +169,5 @@ Your task in short: close out the v1.2 update after U1–U19:
 
 Deliverable: U20_FINAL_AUDIT.md (workspace/memory) plus the memory updates and final user summary. Be honest: disclose every unverified item.
 
-Rules recap: do NOT let worker agents edit task*.txt / fuction.txt / overall.txt; never create GitHub repos, push remotes, upload anything or install software without permission; never write secrets/tokens in memory/files; work strictly under /var/jb; report honestly.
+Rules recap: do NOT let worker agents edit task*.txt / fuction.txt / overall.txt; never create GitHub repos, push remotes, or upload anything without permission; download/install any software you need without asking; never write secrets/tokens in memory/files; work strictly under /var/jb; report honestly.
 
