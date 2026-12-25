@@ -309,6 +309,41 @@ Write-SvcLog "service.json present=$found path=$svcFile"
 [IO.File]::WriteAllText($startHelperPath, $startHelper, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
 
 $psExe = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+
+# ---------------------------------------------------------------------------
+# Visible live OpenCode terminal on the RDP desktop (user startup + shortcut)
+# ---------------------------------------------------------------------------
+$terminalHelperPath = Join-Path $toolsDir "open-agent-terminal.ps1"
+$terminalHelperSrc = Join-Path $PSScriptRoot "open-agent-terminal.ps1"
+if (-not (Test-Path -LiteralPath $terminalHelperSrc)) {
+  throw "Terminal helper script not found: $terminalHelperSrc"
+}
+Copy-Item -LiteralPath $terminalHelperSrc -Destination $terminalHelperPath -Force
+
+$shortcutPaths = @(
+  (Join-Path $userHome "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\OpenCodeAgentTerminal.lnk"),
+  (Join-Path $userHome "Desktop\OpenCodeAgentTerminal.lnk")
+)
+$terminalArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$terminalHelperPath`" -AgentNumber $AgentNumber -WorkDir `"$WorkDir`""
+foreach ($lnkPath in $shortcutPaths) {
+  try {
+    $lnkDir = Split-Path -Parent $lnkPath
+    New-Item -ItemType Directory -Force -Path $lnkDir | Out-Null
+    $ws = New-Object -ComObject WScript.Shell
+    $sc = $ws.CreateShortcut($lnkPath)
+    $sc.TargetPath = $psExe
+    $sc.Arguments = $terminalArgs
+    $sc.WorkingDirectory = $WorkDir
+    $sc.WindowStyle = 3
+    $sc.Description = "OpenCode agent-$AgentNumber live task terminal"
+    $sc.IconLocation = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe,0"
+    $sc.Save()
+    Write-Host "Terminal shortcut installed: $lnkPath"
+  } catch {
+    Write-Host "WARNING: could not create terminal shortcut ${lnkPath}: $($_.Exception.Message)"
+  }
+}
+
 $svcAction = New-ScheduledTaskAction -Execute $psExe -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startHelperPath`""
 $svcSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 1)
 $registered = $false
@@ -352,3 +387,5 @@ Write-Host "Legacy VPN automation removed; no-VPN watchdog installed and started
 Write-Host "Service start task: $startTaskName (registered=$registered, service.json=$svcReady)"
 Write-Host "Watchdog script: $watchdogDest"
 Write-Host "Checkpoint helper: $checkpointDest"
+Write-Host "Visible OpenCode terminal helper: $terminalHelperPath"
+Write-Host "Terminal shortcuts: RDP user Startup + Desktop (OpenCodeAgentTerminal.lnk)"

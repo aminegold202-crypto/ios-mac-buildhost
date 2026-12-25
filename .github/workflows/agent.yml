@@ -135,7 +135,7 @@ jobs:
           AGENT_REPORT: ${{ steps.prep.outputs.agent_report }}
           AGENT_UNIT: ${{ steps.prep.outputs.agent_unit }}
           INPUT_MODEL: ${{ inputs.model }}
-          DG_AGENT_ATTEMPT_TIMEOUT: "2100"
+          DG_AGENT_ATTEMPT_TIMEOUT: "3000"
           DG_AGENT_HEARTBEAT: "30"
           DG_REPO: ${{ github.repository }}
           DG_CHECKPOINT_TOKEN: ${{ github.token }}
