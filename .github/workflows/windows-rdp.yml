@@ -61,7 +61,7 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit"
 
-      - name: Enable RDP and start OpenPort tunnel
+      - name: Enable RDP/SSH and start public tunnel
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
