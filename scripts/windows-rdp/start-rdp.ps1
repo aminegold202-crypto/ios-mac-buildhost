@@ -370,6 +370,9 @@ function Start-TrackedProcess {
 function Stop-TrackedProcess {
   param($Tracked)
   if ($Tracked -and $Tracked.Process -and -not $Tracked.Process.HasExited) {
+    try {
+      & taskkill.exe /T /F /PID $Tracked.Process.Id 2>$null | Out-Null
+    } catch {}
     try { Stop-Process -Id $Tracked.Process.Id -Force -ErrorAction SilentlyContinue } catch {}
   }
 }
@@ -457,6 +460,9 @@ function Test-PublicSsh {
     $stream = $client.GetStream()
     $stream.ReadTimeout = 5000
     $stream.WriteTimeout = 5000
+    $probe = [System.Text.Encoding]::ASCII.GetBytes("SSH-2.0-Probe`r`n")
+    $stream.Write($probe, 0, $probe.Length)
+    $stream.Flush()
     $buffer = New-Object byte[] 128
     $count = 0
     $deadline = (Get-Date).AddSeconds(5)
@@ -694,10 +700,92 @@ function Update-OpenPortTunnel {
 }
 
 # ---------------------------------------------------------------------------
-# Backend: tunel.live (sgp, one -R per SSH connection)
+# Backend: tunel.live (sgp, single tunnel + local protocol demultiplexer)
 # ---------------------------------------------------------------------------
+function Ensure-ProtoDemux {
+  $demuxCode = @'
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+
+public class ProtoDemux {
+  static TcpListener listener;
+  public static void Start(int listenPort) {
+    if (listener != null) return;
+    listener = new TcpListener(IPAddress.Loopback, listenPort);
+    listener.Start();
+    Thread t = new Thread(AcceptLoop);
+    t.IsBackground = true;
+    t.Start();
+  }
+  static void AcceptLoop() {
+    while (true) {
+      try {
+        TcpClient c = listener.AcceptTcpClient();
+        ThreadPool.QueueUserWorkItem(Handle, c);
+      } catch { break; }
+    }
+  }
+  static void Handle(object state) {
+    TcpClient client = (TcpClient)state;
+    try {
+      NetworkStream cs = client.GetStream();
+      byte[] first = new byte[16];
+      int n = 0;
+      client.ReceiveTimeout = 10000;
+      while (n < 4) {
+        int r = cs.Read(first, n, first.Length - n);
+        if (r <= 0) { client.Close(); return; }
+        n += r;
+        if (first[0] == 0x03) break;
+        if (n >= 3 && first[0] == (byte)'S' && first[1] == (byte)'S' && first[2] == (byte)'H') break;
+        if (n >= 4 && first[0] == (byte)'S') break;
+      }
+      int targetPort = 3389;
+      if (n >= 3 && first[0] == (byte)'S' && first[1] == (byte)'S' && first[2] == (byte)'H') targetPort = 22;
+      TcpClient target = new TcpClient();
+      target.Connect(IPAddress.Loopback, targetPort);
+      NetworkStream ts = target.GetStream();
+      ts.Write(first, 0, n);
+      ts.Flush();
+      client.ReceiveTimeout = 0;
+      Thread t1 = new Thread(delegate() { Copy(cs, ts); });
+      Thread t2 = new Thread(delegate() { Copy(ts, cs); });
+      t1.IsBackground = true;
+      t2.IsBackground = true;
+      t1.Start();
+      t2.Start();
+      t1.Join();
+      t2.Join();
+      try { client.Close(); } catch {}
+      try { target.Close(); } catch {}
+    } catch {
+      try { client.Close(); } catch {}
+    }
+  }
+  static void Copy(Stream src, Stream dst) {
+    try {
+      byte[] buf = new byte[16384];
+      int r;
+      while ((r = src.Read(buf, 0, buf.Length)) > 0) {
+        dst.Write(buf, 0, r);
+        dst.Flush();
+      }
+    } catch {}
+    try { dst.Close(); } catch {}
+  }
+}
+'@
+  if (-not ("ProtoDemux" -as [type])) {
+    Add-Type -TypeDefinition $demuxCode
+  }
+  [ProtoDemux]::Start(4000)
+}
+
 function Start-TunelSshProcess {
-  param([int]$LocalPort, [string]$Tag)
+  param([int]$LocalPort = 4000, [string]$Tag = "demux")
   $sshArgs = @(
     "-N", "-T",
     "-o", "StrictHostKeyChecking=no",
@@ -723,78 +811,63 @@ function Start-TunelSshProcess {
     if ($tracked.Process.HasExited) { break }
   }
   Write-Log "tunel.live $Tag allocation failed."
+  try {
+    $tail = Get-TrackedOutput -Tracked $tracked
+    if ($tail) { Write-Log ("tunel output: " + $tail.Substring(0, [Math]::Min(400, $tail.Length))) }
+  } catch {}
   Stop-TrackedProcess -Tracked $tracked
   return $null
 }
 
 function Initialize-Tunel {
-  $rdp = $null
-  $ssh = $null
+  $res = $null
   try {
-    Write-Log "Starting tunel.live SSH tunnels (RDP and SSH)..."
-    $rdp = Start-TunelSshProcess -LocalPort 3389 -Tag "rdp"
-    if (-not $rdp) { throw "tunel.live RDP allocation failed." }
-    $ssh = Start-TunelSshProcess -LocalPort 22 -Tag "ssh"
-    if (-not $ssh) { throw "tunel.live SSH allocation failed." }
+    Ensure-ProtoDemux
+    Write-Log "Starting tunel.live tunnel (multiplexed RDP+SSH)..."
+    $res = Start-TunelSshProcess -LocalPort 4000 -Tag "demux"
+    if (-not $res) { throw "tunel.live tunnel allocation failed." }
     $tunnel = @{
       Backend = "tunel"
       IP = "3.0.93.23"
       RdpHost = "3.0.93.23"
       SshHost = "3.0.93.23"
-      RdpPort = $rdp.Port
-      SshPort = $ssh.Port
-      RdpListener = $rdp.Listener
-      SshListener = $ssh.Listener
+      RdpPort = $res.Port
+      SshPort = $res.Port
+      Listener = $res.Listener
     }
     if (-not (Test-TunnelEndpoints -Tunnel ([pscustomobject]$tunnel) -Attempts 15 -DelaySec 2)) {
       throw "tunel.live public endpoints did not become reachable."
     }
     return $tunnel
   } catch {
-    if ($rdp) { Stop-TrackedProcess -Tracked $rdp.Listener }
-    if ($ssh) { Stop-TrackedProcess -Tracked $ssh.Listener }
+    if ($res) { Stop-TrackedProcess -Tracked $res.Listener }
     throw
   }
 }
 
 function Stop-ProcessTunnel {
   param($Tunnel)
+  if ($Tunnel.Listener) { Stop-TrackedProcess -Tracked $Tunnel.Listener }
   if ($Tunnel.RdpListener) { Stop-TrackedProcess -Tracked $Tunnel.RdpListener }
   if ($Tunnel.SshListener) { Stop-TrackedProcess -Tracked $Tunnel.SshListener }
 }
 
 function Update-TunelTunnel {
   param($Tunnel)
-  $changed = $false
-  if (-not $Tunnel.RdpListener -or $Tunnel.RdpListener.Process.HasExited) {
-    Write-Log "tunel.live RDP listener exited. Reconnecting..."
-    $res = Start-TunelSshProcess -LocalPort 3389 -Tag "rdp"
+  if (-not $Tunnel.Listener -or $Tunnel.Listener.Process.HasExited) {
+    Write-Log "tunel.live listener exited. Reconnecting..."
+    $res = Start-TunelSshProcess -LocalPort 4000 -Tag "demux"
     if ($res) {
-      $Tunnel.RdpListener = $res.Listener
-      if ($res.Port -ne $Tunnel.RdpPort) {
-        $Tunnel.RdpPort = $res.Port
-        $changed = $true
-      }
-      Write-Log "tunel.live RDP listener restarted on port $($res.Port)."
-    } else {
-      Write-Log "tunel.live RDP reconnect failed; will retry."
+      $Tunnel.Listener = $res.Listener
+      $changed = ($res.Port -ne $Tunnel.RdpPort) -or ($res.Port -ne $Tunnel.SshPort)
+      $Tunnel.RdpPort = $res.Port
+      $Tunnel.SshPort = $res.Port
+      Write-Log "tunel.live listener restarted on port $($res.Port)."
+      return $changed
     }
+    Write-Log "tunel.live reconnect failed; will retry."
   }
-  if (-not $Tunnel.SshListener -or $Tunnel.SshListener.Process.HasExited) {
-    Write-Log "tunel.live SSH listener exited. Reconnecting..."
-    $res = Start-TunelSshProcess -LocalPort 22 -Tag "ssh"
-    if ($res) {
-      $Tunnel.SshListener = $res.Listener
-      if ($res.Port -ne $Tunnel.SshPort) {
-        $Tunnel.SshPort = $res.Port
-        $changed = $true
-      }
-      Write-Log "tunel.live SSH listener restarted on port $($res.Port)."
-    } else {
-      Write-Log "tunel.live SSH reconnect failed; will retry."
-    }
-  }
-  return $changed
+  return $false
 }
 
 # ---------------------------------------------------------------------------
@@ -966,20 +1039,8 @@ function Update-FreeFrpTunnel {
 # ---------------------------------------------------------------------------
 function Start-PinggySshProcess {
   param([int]$LocalPort, [string]$Tag)
-  $sshArgs = @(
-    "-T",
-    "-o", "StrictHostKeyChecking=no",
-    "-o", "UserKnownHostsFile=NUL",
-    "-o", "BatchMode=yes",
-    "-o", "ExitOnForwardFailure=yes",
-    "-o", "ServerAliveInterval=30",
-    "-o", "ServerAliveCountMax=3",
-    "-o", "ConnectTimeout=15",
-    "-p", "443",
-    "-R", "0:127.0.0.1:$LocalPort",
-    "tcp@free.pinggy.io"
-  )
-  $tracked = Start-TrackedProcess -FilePath $sshExe -ArgumentList $sshArgs -Tag "pinggy-$Tag"
+  $inner = "`"$sshExe`" -T -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -p 443 -R 0:127.0.0.1:$LocalPort tcp@free.pinggy.io < NUL"
+  $tracked = Start-TrackedProcess -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList @("/c", "`"$inner`"") -Tag "pinggy-$Tag"
   for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Milliseconds 500
     $txt = Get-TrackedOutput -Tracked $tracked
@@ -990,6 +1051,10 @@ function Start-PinggySshProcess {
     if ($tracked.Process.HasExited) { break }
   }
   Write-Log "pinggy $Tag allocation failed."
+  try {
+    $tail = Get-TrackedOutput -Tracked $tracked
+    if ($tail) { Write-Log ("pinggy output: " + $tail.Substring(0, [Math]::Min(400, $tail.Length))) }
+  } catch {}
   Stop-TrackedProcess -Tracked $tracked
   return $null
 }
