@@ -514,11 +514,7 @@ try {
     } elseif ($rdpConnectedOnce) {
       if (-not $disconnectedSince) {
         $disconnectedSince = Get-Date
-        Write-Log "$((Get-Date).ToString('o')) RDP session is no longer active; waiting for reconnect or shutdown..."
-      }
-      if (((Get-Date) - $disconnectedSince).TotalSeconds -ge 30) {
-        Write-Log "$((Get-Date).ToString('o')) RDP session closed; stopping job."
-        break
+        Write-Log "$((Get-Date).ToString('o')) RDP session is no longer active; keeping machine alive for reconnect until job timeout..."
       }
     }
 
