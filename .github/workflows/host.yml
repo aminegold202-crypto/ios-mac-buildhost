@@ -1,0 +1,193 @@
+name: mac-host
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  host:
+    runs-on: macos-26-intel
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Start SSH + FreeFrp
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PUBKEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOrqlZwPmJf9+4nbUG8rf44bqXZCoUp2v4NoYsfJyPeb opencode-phone@buildhost'
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$PUBKEY" > "$HOME/.ssh/authorized_keys"
+          chmod 600 "$HOME/.ssh/authorized_keys"
+          if [ ! -f /etc/ssh/ssh_host_ed25519_key ]; then
+            sudo /usr/bin/ssh-keygen -q -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N ''
+          fi
+          sudo tee /etc/ssh/sshd_config_buildhost >/dev/null <<'SSHDCONF'
+          Port 2222
+          ListenAddress 127.0.0.1
+          AddressFamily inet
+          HostKey /etc/ssh/ssh_host_ed25519_key
+          PidFile /var/run/sshd-buildhost.pid
+          PubkeyAuthentication yes
+          AuthorizedKeysFile .ssh/authorized_keys
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitEmptyPasswords no
+          UsePAM yes
+          PermitRootLogin no
+          AllowUsers runner
+          StrictModes yes
+          LoginGraceTime 30
+          ClientAliveInterval 30
+          ClientAliveCountMax 3
+          TCPKeepAlive yes
+          MaxStartups 10:30:60
+          AllowAgentForwarding no
+          AllowTcpForwarding no
+          X11Forwarding no
+          PermitTunnel no
+          SSHDCONF
+          sudo chown root:wheel /etc/ssh/sshd_config_buildhost
+          sudo chmod 600 /etc/ssh/sshd_config_buildhost
+          sudo /usr/sbin/sshd -t -f /etc/ssh/sshd_config_buildhost
+          sudo rm -f /var/run/sshd-buildhost.pid
+          sudo /usr/sbin/sshd -f /etc/ssh/sshd_config_buildhost
+          sleep 2
+          nc -z -w 3 127.0.0.1 2222
+          echo "sshd listening on 127.0.0.1:2222"
+          nohup /usr/bin/python3 tools/tunnel.py > /tmp/tunnel.log 2>&1 &
+          echo $! > "$HOME/tunnel.pid"
+
+          mkdir -p "$HOME/moonlight-public"
+          cd "$HOME/moonlight-public"
+          case "$(uname -m)" in
+            arm64) FRP_ARCH=arm64 ;;
+            *) FRP_ARCH=amd64 ;;
+          esac
+          if [ ! -x frpc ]; then
+            curl -fL --retry 3 -o frpc.tar.gz "https://github.com/fatedier/frp/releases/download/v0.68.0/frp_0.68.0_darwin_${FRP_ARCH}.tar.gz"
+            tar xzf frpc.tar.gz --strip-components=1 "frp_0.68.0_darwin_${FRP_ARCH}/frpc"
+            chmod +x frpc
+            rm -f frpc.tar.gz
+          fi
+          cat > frpc.toml <<'FRPC'
+          serverAddr = "140.238.31.98"
+          serverPort = 8000
+          auth.method = "token"
+          auth.token = "public.freefrp.com"
+          log.to = "/tmp/frpc-public.log"
+          log.level = "debug"
+          loginFailExit = false
+
+          [[proxies]]
+          name = "sunshine-https"
+          type = "tcp"
+          localIP = "127.0.0.1"
+          localPort = 47984
+          remotePort = 47984
+
+          [[proxies]]
+          name = "sunshine-http"
+          type = "tcp"
+          localIP = "127.0.0.1"
+          localPort = 47989
+          remotePort = 47989
+
+          [[proxies]]
+          name = "sunshine-web"
+          type = "tcp"
+          localIP = "127.0.0.1"
+          localPort = 47990
+          remotePort = 47990
+
+          [[proxies]]
+          name = "sunshine-rtsp"
+          type = "tcp"
+          localIP = "127.0.0.1"
+          localPort = 48010
+          remotePort = 48010
+
+          [[proxies]]
+          name = "sunshine-video"
+          type = "udp"
+          localIP = "127.0.0.1"
+          localPort = 47998
+          remotePort = 47998
+
+          [[proxies]]
+          name = "sunshine-control"
+          type = "udp"
+          localIP = "127.0.0.1"
+          localPort = 47999
+          remotePort = 47999
+
+          [[proxies]]
+          name = "sunshine-audio"
+          type = "udp"
+          localIP = "127.0.0.1"
+          localPort = 48000
+          remotePort = 48000
+
+          [[proxies]]
+          name = "sunshine-mic"
+          type = "udp"
+          localIP = "127.0.0.1"
+          localPort = 48002
+          remotePort = 48002
+
+          [[proxies]]
+          name = "sunshine-ssh"
+          type = "tcp"
+          localIP = "127.0.0.1"
+          localPort = 2222
+          remotePort = 22222
+
+          FRPC
+          sed -i '' 's/^          //' frpc.toml
+          cat > "$HOME/moonlight-public/supervise_frpc.sh" <<'SUP'
+          #!/bin/bash
+          while true; do
+            "$HOME/moonlight-public/frpc" -c "$HOME/moonlight-public/frpc.toml" >>/tmp/frpc-stdout.log 2>&1
+            rc=$?
+            echo "[supervisor] frpc exited rc=$rc at $(date -u); restarting in 3s" >>/tmp/frpc-supervisor.log
+            sleep 3
+          done
+          SUP
+          nohup bash "$HOME/moonlight-public/supervise_frpc.sh" >/tmp/frpc-supervisor.out 2>&1 &
+          echo $! > "$HOME/frpc.pid"
+          sleep 4
+          echo "frpc supervisor pid $(cat "$HOME/frpc.pid")"
+          tail -n 20 /tmp/frpc-public.log || true
+
+          mkdir -p "$HOME/sunshine-download"
+          cd "$HOME/sunshine-download"
+          case "$(uname -m)" in
+            arm64) SUNSHINE_DMG=Sunshine-macOS-arm64.dmg ;;
+            *) SUNSHINE_DMG=Sunshine-macOS-x86_64.dmg ;;
+          esac
+          curl -fL --retry 3 -o "$SUNSHINE_DMG" "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/$SUNSHINE_DMG" || true
+          if [ -f "$SUNSHINE_DMG" ]; then
+            rm -rf /tmp/sunshine_mount
+            mkdir -p /tmp/sunshine_mount
+            hdiutil attach -nobrowse -noverify -mountpoint /tmp/sunshine_mount Sunshine-macOS-arm64.dmg || true
+            if [ -d /tmp/sunshine_mount/Sunshine.app ]; then
+              sudo rm -rf /Applications/Sunshine.app
+              sudo cp -R /tmp/sunshine_mount/Sunshine.app /Applications/
+              sudo xattr -dr com.apple.quarantine /Applications/Sunshine.app || true
+              echo "Sunshine installed"
+            fi
+            hdiutil detach /tmp/sunshine_mount -quiet || true
+          fi
+
+          for i in $(seq 1 350); do
+            sleep 60
+            if ! kill -0 $(cat "$HOME/frpc.pid") 2>/dev/null; then
+              echo "frpc supervisor died"
+              tail -n 60 /tmp/frpc-supervisor.log || true
+              tail -n 60 /tmp/frpc-public.log || true
+              exit 1
+            fi
+          done
