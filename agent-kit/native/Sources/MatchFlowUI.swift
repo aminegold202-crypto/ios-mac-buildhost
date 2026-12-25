@@ -264,14 +264,20 @@ final class MatchCoinFlipController {
         stopGen += 1
         let g = stopGen
         hit = false; elapsed = 0; last = CACurrentMediaTime(); frame = 0
-        let v = h.addComponent("WB_CoinFlip")
+        guard let v = h.addComponent("WB_CoinFlip") else {
+            dgLog("Match: coin flip widget missing WB_CoinFlip -> front\n")
+            self.onDone = nil
+            onDone(true)
+            return
+        }
         flipScope = v
-        if let v = v, let b = h.button(in: v, named: "Button_24") {
+        if let b = h.button(in: v, named: "Button_24") {
             b.onPress = { [weak self] in self?.hit = true }
         }
         tickFrame(g)
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            guard let self = self, let v = self.flipScope else { return }
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] t in
+            guard let self = self, let v = self.flipScope else { t.invalidate(); return }
             let now = CACurrentMediaTime()
             let dt = now - self.last
             self.last = now

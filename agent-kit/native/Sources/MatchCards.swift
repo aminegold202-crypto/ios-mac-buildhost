@@ -432,7 +432,15 @@ final class MatchHandController {
             h.play("UnFocus", scope: old)
         }
         activeIdx = idx
-        guard idx >= 0 && idx < cardViews.count && idx < cards.count else { return }
+        guard idx >= 0 && idx < cardViews.count && idx < cards.count else {
+            // Focus left the hand cards (right-hand button / MENU / status): hide the info panel.
+            if panelOpen, let s = scope, let panel = h.find(s, "WB_CommonDialogue") {
+                h.stop("In", scope: panel)
+                h.setVis(panel, 1)
+            }
+            panelOpen = false
+            return
+        }
         let card = cardViews[idx]
         h.stop("UnFocus", scope: card)
         h.play("Focus", scope: card)

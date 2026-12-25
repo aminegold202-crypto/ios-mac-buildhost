@@ -70,13 +70,14 @@ final class SettingsController {
         // 1500x350 language grid determines the panel width on Basic/Sound too.
         tree.find("UINavSwitcher")?.node.props["_measureAllPages"] = true
         // WidgetSwitcherSlot in this screen omits alignment, which WBView's overlayRect
-        // treats as top-left/sized-to-desired; the three pages are designed to fill the
-        // switcher (Basic/Sound split into two fill columns, Language centers its grid).
+        // treats as top-left/sized-to-desired (UMG defaults omitted slots to Fill).
+        // Default only omitted alignments to Fill; keep explicit ones (PageLanguage centers
+        // its 1500x350 SizeBox_0 grid box).
         for name in ["PageBasic", "PageSound", "PageLanguage"] {
             guard let page = tree.find(name) else { continue }
             var slot = page.node.slot ?? [:]
-            slot["HorizontalAlignment"] = 0
-            slot["VerticalAlignment"] = 0
+            if slot["HorizontalAlignment"] == nil { slot["HorizontalAlignment"] = 0 }
+            if slot["VerticalAlignment"] == nil { slot["VerticalAlignment"] = 0 }
             page.node.slot = slot
         }
     }
@@ -156,6 +157,7 @@ final class SettingsController {
         guard let v = v else { return }
         v.visOverride = selected ? 3 : 1
         v.animVis = nil
+        v.animOpacity = nil
         v.isHidden = !selected
         v.node.props["RenderOpacity"] = selected ? 1.0 : 0.0
         v.applyVisual()
@@ -204,8 +206,11 @@ final class SettingsController {
     }
 
     func changed() {
-        refreshAllRows()
+        // Refresh selected-language marks before the relayout in refreshAllRows: a newly
+        // selected SelectedImage was collapsed at zero size and needs that layout pass to
+        // get its frame (otherwise the highlight disappears until the next relayout).
         refreshLanguages()
+        refreshAllRows()
         tree.setEnabled("DecideButton", dirty)
     }
 
@@ -483,6 +488,8 @@ final class SettingsController {
         // Language tab: grid built, pick Japanese, decide applies/saves + refreshes texts.
         setTab(2)
         check(tree.find("Lang_0") != nil && tree.find("Lang_14") != nil, "language grid filled 15 buttons")
+        let gridH = tree.find("LanguageButtonPanel")?.layoutFrame.height ?? 0
+        check(gridH >= 200, "language grid laid out with 4 rows (h=\(Int(gridH)))")
         let jaIndex = Settings.languages.firstIndex(where: { $0.code == "ja" }) ?? 1
         if let jaRow = tree.find("Lang_\(jaIndex)") {
             tree.button(in: jaRow, named: "NavButton")?.onPress?()
@@ -490,6 +497,9 @@ final class SettingsController {
         check(pendingLang == "ja" && dirty, "language pick ja marks dirty")
         check(tree.find(tree.find("Lang_\(jaIndex)")!, "SelectedImage")?.isHidden == false,
               "selected language button shows SelectedImage")
+        let jaSel = tree.find(tree.find("Lang_\(jaIndex)")!, "SelectedImage")
+        check((jaSel?.bounds.width ?? 0) > 0 && (jaSel?.bounds.height ?? 0) > 0,
+              "selected language highlight has a non-zero frame after pick")
         if let dec = tree.button(named: "DecideButton") { dec.onPress?() }
         check(!dirty && tree.button(named: "DecideButton")?.node.props["_disabled"] != nil,
               "Decide saves and disables")

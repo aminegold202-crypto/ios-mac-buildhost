@@ -262,6 +262,22 @@ final class WBNodeView: UIView {
             if let bg = asDict(ws["BackgroundImage"]), let isz = bg["ImageSize"] { let v = vec2(isz); size = CGSize(width: v.x, height: v.y) }
             else if let fi = asDict(ws["FillImage"]), let isz = fi["ImageSize"] { let v = vec2(isz); size = CGSize(width: v.x, height: v.y) }
             else if let bg = asDict(ws["BackgroundImage"]), let r = strv(bg["ResourceObject"]), let im = Res.shared.image(asset: r) { size = im.size }
+        case "UniformGridPanel":
+            // UUniformGridPanel desired size: max child size per cell + SlotPadding around every cell.
+            let n = children.filter { !$0.collapsed }.count
+            if n > 0 {
+                let cols = max(1, Int(ceil(sqrt(Double(n)))))
+                let rows = max(1, Int(ceil(Double(n) / Double(cols))))
+                let sp = padding(p["SlotPadding"])
+                var cw: CGFloat = 0, ch: CGFloat = 0
+                for c in children where !c.collapsed {
+                    let d = c.measure(avail)
+                    cw = max(cw, d.width)
+                    ch = max(ch, d.height)
+                }
+                size = CGSize(width: cw * CGFloat(cols) + sp.left * CGFloat(cols + 1),
+                              height: ch * CGFloat(rows) + sp.top * CGFloat(rows + 1))
+            }
         case "Slider":
             // UMG USlider desired height comes from its thumb brush (the volume-row slots center it).
             let ws = asDict(p["WidgetStyle"]) ?? [:]
