@@ -344,6 +344,28 @@ foreach ($lnkPath in $shortcutPaths) {
   }
 }
 
+# Visible terminal on the active console desktop (runneradmin). The workflow runner
+# and the user-facing screen live in the console session, while OpenCodeServiceStart
+# logs the RDP account into a separate disconnected session; without this task the
+# live TUI only appears in that off-screen session.
+$consoleUser = ""
+try {
+  $consoleOwner = (Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
+  if ($consoleOwner) { $consoleUser = ($consoleOwner -split '\\')[-1] }
+} catch {}
+if (-not $consoleUser) { $consoleUser = $env:USERNAME }
+$visibleTaskName = "OpenCodeVisibleTerminal"
+try {
+  $visibleAction = New-ScheduledTaskAction -Execute $psExe -Argument $terminalArgs
+  $visiblePrincipal = New-ScheduledTaskPrincipal -UserId $consoleUser -LogonType Interactive -RunLevel Highest
+  $visibleSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName $visibleTaskName -Action $visibleAction -Principal $visiblePrincipal -Settings $visibleSettings -Force | Out-Null
+  Start-ScheduledTask -TaskName $visibleTaskName
+  Write-Host "Visible console terminal task: $visibleTaskName (user=$consoleUser)"
+} catch {
+  Write-Host "WARNING: could not register visible console terminal task: $($_.Exception.Message)"
+}
+
 $svcAction = New-ScheduledTaskAction -Execute $psExe -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startHelperPath`""
 $svcSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 1)
 $registered = $false

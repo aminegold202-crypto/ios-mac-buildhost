@@ -8,11 +8,14 @@ param(
 # Launched by a Startup shortcut on RDP logon (and by a Desktop shortcut on demand).
 # It attaches the interactive OpenCode TUI to the live background-server session owned
 # by the watchdog. It never creates a session and never sends a prompt by itself.
+# Works both as the RDP user (own profile service.json) and as runneradmin on the
+# active console desktop (service.json from the RDP profile via runner-config.json).
 $ErrorActionPreference = "Continue"
 $ProgressPreference = "SilentlyContinue"
 
 $stateDir = Join-Path $env:USERPROFILE ".local\state\opencode"
 $serviceFile = Join-Path $stateDir "service.json"
+$runnerConfig = "C:\ProgramData\opencode\runner-config.json"
 $sessionFile = Join-Path $WorkDir ".agent\session.json"
 $taskFile = Join-Path $WorkDir ".agent\current-task.json"
 $queueFile = Join-Path $WorkDir ".agent\queue.json"
@@ -29,7 +32,7 @@ function Write-TerminalLog {
 
 if (-not $AgentNumber -or $AgentNumber -lt 1) {
   try {
-    $cfg = Get-Content -Raw -LiteralPath "C:\ProgramData\opencode\runner-config.json" -ErrorAction Stop | ConvertFrom-Json
+    $cfg = Get-Content -Raw -LiteralPath $runnerConfig -ErrorAction Stop | ConvertFrom-Json
     $AgentNumber = [int]$cfg.agent
   } catch {}
 }
@@ -50,18 +53,56 @@ function Find-OpenCodeExe {
   return $null
 }
 
-function Get-OpenCodeService {
-  if (-not (Test-Path -LiteralPath $serviceFile)) { return $null }
-  try {
-    $j = Get-Content -Raw -LiteralPath $serviceFile -ErrorAction Stop | ConvertFrom-Json
-    if (-not $j.url -or -not $j.password) { return $null }
-    $token = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:" + [string]$j.password))
-    $headers = @{ Authorization = "Basic $token" }
-    $null = Invoke-RestMethod -Uri ([string]$j.url + "/api/session?order=desc&limit=1") -Headers $headers -TimeoutSec 5
-    return @{ Url = [string]$j.url; Headers = $headers }
-  } catch {
-    return $null
+function Get-ServiceFileCandidates {
+  $seen = @{}
+  $list = New-Object System.Collections.Generic.List[string]
+  function Add-Candidate([string]$p) {
+    if (-not $p) { return }
+    $key = $p.ToLowerInvariant()
+    if ($seen.ContainsKey($key)) { return }
+    $seen[$key] = $true
+    if (Test-Path -LiteralPath $p) { $list.Add($p) }
   }
+  Add-Candidate $serviceFile
+  try {
+    if (Test-Path -LiteralPath $runnerConfig) {
+      $cfg = Get-Content -Raw -LiteralPath $runnerConfig -ErrorAction Stop | ConvertFrom-Json
+      if ($cfg.rdpProfile) {
+        Add-Candidate (Join-Path ([string]$cfg.rdpProfile) ".local\state\opencode\service.json")
+      }
+    }
+  } catch {}
+  # Registered user profiles (the RDP account's profile folder can be host-suffixed, e.g. RDP.runnervm4wwbs).
+  try {
+    Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue | ForEach-Object {
+      $p = (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).ProfileImagePath
+      if ($p -and $p -like 'C:\Users\*') {
+        Add-Candidate (Join-Path ([string]$p) ".local\state\opencode\service.json")
+      }
+    }
+  } catch {}
+  try {
+    Get-ChildItem 'C:\Users' -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+      Add-Candidate (Join-Path $_.FullName ".local\state\opencode\service.json")
+    }
+  } catch {}
+  return $list
+}
+
+function Get-OpenCodeService {
+  foreach ($candidate in (Get-ServiceFileCandidates)) {
+    try {
+      $j = Get-Content -Raw -LiteralPath $candidate -ErrorAction Stop | ConvertFrom-Json
+      if (-not $j.url -or -not $j.password) { continue }
+      $token = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:" + [string]$j.password))
+      $headers = @{ Authorization = "Basic $token" }
+      $null = Invoke-RestMethod -Uri ([string]$j.url + "/api/session?order=desc&limit=1") -Headers $headers -TimeoutSec 5
+      return @{ Url = [string]$j.url; Password = [string]$j.password; Headers = $headers }
+    } catch {
+      continue
+    }
+  }
+  return $null
 }
 
 function Get-CurrentSessionId {
@@ -90,7 +131,7 @@ function Show-AgentStatus {
   try { Clear-Host } catch {}
   Write-Host "========================================================================" -ForegroundColor Cyan
   Write-Host " OpenCode LIVE AGENT TASK" -ForegroundColor White
-  if ($AgentNumber -ge 1) { Write-Host " Agent: agent-$AgentNumber   Workspace: $WorkDir" -ForegroundColor Gray }
+  if ($AgentNumber -ge 1) { Write-Host " Agent: agent-$AgentNumber   Workspace: $WorkDir   Desktop user: $env:USERNAME" -ForegroundColor Gray }
   Write-Host "========================================================================" -ForegroundColor Cyan
 
   if (Test-Path -LiteralPath $taskFile) {
@@ -176,12 +217,13 @@ while ($true) {
   Write-Host " Attaching live OpenCode TUI to session $sid ..." -ForegroundColor Green
   Write-Host " (Watch-only recommended: keys or Enter typed here go to the live session.)" -ForegroundColor Yellow
   Write-Host ""
-  Write-TerminalLog "attaching TUI agent=$AgentNumber session=$sid exe=$exe"
-  Start-Sleep -Milliseconds 900
+  Write-TerminalLog "attaching TUI agent=$AgentNumber user=$env:USERNAME session=$sid exe=$exe"
+  Start-Sleep -Milliseconds 700
 
-  & $exe --session $sid $WorkDir
+  try { $env:OPENCODE_PASSWORD = [string]$svc.Password } catch {}
+  & $exe --server $svc.Url --session $sid $WorkDir
   $rc = $LASTEXITCODE
-  Write-TerminalLog "TUI exited agent=$AgentNumber session=$sid rc=$rc"
+  Write-TerminalLog "TUI exited agent=$AgentNumber user=$env:USERNAME session=$sid rc=$rc"
 
   Show-AgentStatus
   Write-Host (" OpenCode TUI exited (code {0})." -f $rc) -ForegroundColor Yellow
