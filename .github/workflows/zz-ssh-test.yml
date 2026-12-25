@@ -1,0 +1,71 @@
+name: zz-ssh-test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  t:
+    runs-on: windows-2022
+    steps:
+      - name: Install and test OpenSSH Server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Write-Host "Installing OpenSSH Server..."
+          Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null
+          Write-Host "sshd exe: $(Test-Path "$env:SystemRoot\System32\OpenSSH\sshd.exe")"
+          Set-Service -Name sshd -StartupType Automatic
+          Start-Service -Name sshd
+          Get-Service sshd | Format-List Name,Status,StartType
+          $cfg = "$env:ProgramData\ssh\sshd_config"
+          Write-Host "config exists: $(Test-Path $cfg)"
+          if (Test-Path $cfg) { Get-Content $cfg | Select-String -Pattern "PasswordAuthentication|PubkeyAuthentication|AuthorizedKeysFile|Match Group|administrators_authorized_keys" }
+
+          $pass = ConvertTo-SecureString "Goddess12!" -AsPlainText -Force
+          if (-not (Get-LocalUser -Name "RDP" -ErrorAction SilentlyContinue)) {
+            New-LocalUser -Name "RDP" -Password $pass -FullName "RDP" -PasswordNeverExpires -AccountNeverExpires | Out-Null
+          } else {
+            Set-LocalUser -Name "RDP" -Password $pass -PasswordNeverExpires $true
+          }
+          Enable-LocalUser -Name "RDP" | Out-Null
+          foreach ($g in @("Remote Desktop Users","Administrators")) {
+            try { Add-LocalGroupMember -Group $g -Member "RDP" -ErrorAction Stop } catch {}
+          }
+
+          $lines = Get-Content $cfg
+          $lines = $lines | ForEach-Object {
+            if ($_ -match '^\s*#?\s*PasswordAuthentication\s+') { 'PasswordAuthentication yes' }
+            elseif ($_ -match '^\s*#?\s*PubkeyAuthentication\s+') { 'PubkeyAuthentication yes' }
+            else { $_ }
+          }
+          Set-Content -Path $cfg -Value $lines -Encoding ascii
+          if (-not (Select-String -Path $cfg -Pattern '^\s*PasswordAuthentication\s+yes' -Quiet)) {
+            Add-Content -Path $cfg -Value "PasswordAuthentication yes"
+          }
+          if (-not (Select-String -Path $cfg -Pattern '^\s*PubkeyAuthentication\s+yes' -Quiet)) {
+            Add-Content -Path $cfg -Value "PubkeyAuthentication yes"
+          }
+          New-Item -Path 'HKLM:\SOFTWARE\OpenSSH' -Force | Out-Null
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -Value "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -PropertyType String -Force | Out-Null
+          Restart-Service -Name sshd -Force
+          Start-Sleep 2
+          Get-NetTCPConnection -LocalPort 22 -State Listen -ErrorAction SilentlyContinue | Format-Table LocalAddress,LocalPort,State
+
+          $keyDir = "C:\runner-tools\sshtest"
+          New-Item -ItemType Directory -Force $keyDir | Out-Null
+          if (-not (Test-Path "$keyDir\id_ed25519")) {
+            & "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe" -t ed25519 -f "$keyDir\id_ed25519" -N '""' -C "test" | Out-Null
+          }
+          $pub = Get-Content "$keyDir\id_ed25519.pub" -Raw
+          $auth = "$env:ProgramData\ssh\administrators_authorized_keys"
+          if (-not (Test-Path $auth)) { New-Item -ItemType File -Path $auth -Force | Out-Null }
+          $existing = Get-Content $auth -Raw -ErrorAction SilentlyContinue
+          if ($existing -notlike "*$($pub.Trim())*") { Add-Content -Path $auth -Value $pub.Trim() -Encoding ascii }
+          icacls $auth /inheritance:r /grant "*S-1-5-18:F" /grant "*S-1-5-32-544:F" | Out-Null
+          Write-Host "--- key auth test ---"
+          & "$env:SystemRoot\System32\OpenSSH\ssh.exe" -i "$keyDir\id_ed25519" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o BatchMode=yes RDP@127.0.0.1 "whoami; hostname" 2>&1
+          Write-Host "ssh exit: $LASTEXITCODE"
+
+          Write-Host "--- password auth test (paramiko) ---"
+          python -m pip install --quiet paramiko 2>&1 | Select-Object -Last 3
+          python -c "import paramiko; c=paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy()); c.connect('127.0.0.1',22,username='RDP',password='Goddess12!',timeout=10,allow_agent=False,look_for_keys=False); i,o,e=c.exec_command('whoami'); print('PASSWORD_AUTH_OK', o.read().decode().strip()); c.close()" 2>&1
