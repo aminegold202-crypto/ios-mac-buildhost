@@ -65,3 +65,11 @@ skills and context so you can act like it.
 - Never tell the user to reinstall an IPA that already contains the changes.
 - Never create GitHub repos/push new remotes/upload without asking (after the deleted
   `DrunkenGoddess-iOS` incident).
+
+## Windows RDP note
+- On Windows RDP the kit is installed at `C:\agent-kit` (copy from the repo's `agent-kit/`).
+  Work there or in your own copy; the phone's `/var/jb/...` paths are reference only.
+- There is no Xcode / `xcrun` / simulator on Windows: do source edits/audits, save the report in
+  the workspace, and record that Mac verification is pending.
+- Do not edit phone task-progress files (`task*.txt`, `fuction.txt`, `overall.txt`) or call
+  `set-progress.sh`; the main agent owns progress tracking.
