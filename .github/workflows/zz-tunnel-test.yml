@@ -30,26 +30,26 @@ jobs:
           $py = Start-Process -FilePath "python" -ArgumentList @("-m","http.server","18080","--bind","127.0.0.1") -PassThru -WindowStyle Hidden
           Start-Sleep 2
 
-          $cfg1 = @"
-serverAddr = "140.238.31.98"
-serverPort = 8000
-auth.method = "token"
-auth.token = "public.freefrp.com"
-log.to = "C:/runner-tools/logs/frpc-freefrp.log"
-log.level = "info"
-[[proxies]]
-name = "test-rdp"
-type = "tcp"
-localIP = "127.0.0.1"
-localPort = 18080
-remotePort = 34567
-[[proxies]]
-name = "test-ssh"
-type = "tcp"
-localIP = "127.0.0.1"
-localPort = 18080
-remotePort = 34568
-"@
+          $cfg1 = @(
+            'serverAddr = "140.238.31.98"',
+            'serverPort = 8000',
+            'auth.method = "token"',
+            'auth.token = "public.freefrp.com"',
+            'log.to = "C:/runner-tools/logs/frpc-freefrp.log"',
+            'log.level = "info"',
+            '[[proxies]]',
+            'name = "test-rdp"',
+            'type = "tcp"',
+            'localIP = "127.0.0.1"',
+            'localPort = 18080',
+            'remotePort = 34567',
+            '[[proxies]]',
+            'name = "test-ssh"',
+            'type = "tcp"',
+            'localIP = "127.0.0.1"',
+            'localPort = 18080',
+            'remotePort = 34568'
+          )
           Set-Content C:\runner-tools\frp\freefrp.toml $cfg1 -Encoding ascii
           $p1 = Start-Process -FilePath $frpc -ArgumentList @("-c","C:\runner-tools\frp\freefrp.toml") -PassThru -WindowStyle Hidden
           Start-Sleep 8
@@ -59,27 +59,27 @@ remotePort = 34568
           try { $r = Invoke-WebRequest -Uri "http://140.238.31.98:34568/" -UseBasicParsing -TimeoutSec 8; Write-Host "freefrp http2: $($r.StatusCode)" } catch { Write-Host "freefrp http2 FAIL: $($_.Exception.Message)" }
           Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue
 
-          $cfg2 = @"
-serverAddr = "frp.wo25.net"
-serverPort = 27100
-auth.method = "token"
-auth.token = "xqzr"
-transport.tls.enable = true
-log.to = "C:/runner-tools/logs/frpc-wo25.log"
-log.level = "info"
-[[proxies]]
-name = "test-rdp"
-type = "tcp"
-localIP = "127.0.0.1"
-localPort = 18080
-remotePort = 32123
-[[proxies]]
-name = "test-ssh"
-type = "tcp"
-localIP = "127.0.0.1"
-localPort = 18080
-remotePort = 32124
-"@
+          $cfg2 = @(
+            'serverAddr = "frp.wo25.net"',
+            'serverPort = 27100',
+            'auth.method = "token"',
+            'auth.token = "xqzr"',
+            'transport.tls.enable = true',
+            'log.to = "C:/runner-tools/logs/frpc-wo25.log"',
+            'log.level = "info"',
+            '[[proxies]]',
+            'name = "test-rdp"',
+            'type = "tcp"',
+            'localIP = "127.0.0.1"',
+            'localPort = 18080',
+            'remotePort = 32123',
+            '[[proxies]]',
+            'name = "test-ssh"',
+            'type = "tcp"',
+            'localIP = "127.0.0.1"',
+            'localPort = 18080',
+            'remotePort = 32124'
+          )
           Set-Content C:\runner-tools\frp\wo25.toml $cfg2 -Encoding ascii
           $p2 = Start-Process -FilePath $frpc -ArgumentList @("-c","C:\runner-tools\frp\wo25.toml") -PassThru -WindowStyle Hidden
           Start-Sleep 8
