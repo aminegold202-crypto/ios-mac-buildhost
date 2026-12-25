@@ -229,7 +229,7 @@ foreach ($cliCfg in @((Join-Path $programDataDir "cli.json"), (Join-Path $cfgDir
   Set-AutoAcceptCliConfig -ConfigPath $cliCfg
 }
 if ($rdpSid) {
-  try { & icacls.exe $userHome /grant "*$rdpSid:(OI)(CI)M" /T /Q | Out-Null } catch {}
+  try { & icacls.exe $userHome /grant "*${rdpSid}:(OI)(CI)M" /T /Q | Out-Null } catch {}
 }
 
 # ---------------------------------------------------------------------------

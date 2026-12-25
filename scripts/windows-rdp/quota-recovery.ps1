@@ -394,7 +394,7 @@ function Invoke-CheckpointSave {
         Write-Log "Checkpoint saved ($Reason, attempt $attempt): $out"
         return $true
       }
-      Write-Log "Checkpoint save failed ($Reason, attempt $attempt) rc=$LASTEXITCODE: $out"
+      Write-Log "Checkpoint save failed ($Reason, attempt $attempt) rc=${LASTEXITCODE}: $out"
     } catch {
       Write-Log "Checkpoint save error ($Reason, attempt $attempt): $($_.Exception.Message)"
     }
@@ -684,7 +684,7 @@ function Try-AssignNextQueuedTask {
       $spec = Get-TaskSpec -Unit $unit
       if (-not $spec) { continue }
       if (Test-Path -LiteralPath (Join-Path $script:WorkDir ([string]$spec.report))) {
-        Write-Log "Skipping queued $unit: report $($spec.report) already exists in workspace"
+        Write-Log "Skipping queued ${unit}: report $($spec.report) already exists in workspace"
         continue
       }
       $nextUnit = $unit
