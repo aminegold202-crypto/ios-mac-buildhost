@@ -1,0 +1,167 @@
+param(
+  [string]$KitDir = "",
+  [string]$Repo = "aminegold202-crypto/ios-mac-buildhost",
+  [string]$Ref = "main"
+)
+
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+
+$kitDest = "C:\agent-kit"
+$programDataDir = "C:\ProgramData\opencode"
+$toolsDir = "C:\runner-tools"
+$loginScriptPath = Join-Path $toolsDir "rdp-agent-login.ps1"
+
+function Copy-TreeMirror {
+  param([string]$Source, [string]$Destination)
+  New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+  & robocopy.exe $Source $Destination /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "robocopy failed (exit $LASTEXITCODE): $Source -> $Destination" }
+}
+
+function Resolve-KitDir {
+  param([string]$Requested, [string]$Repository, [string]$Branch)
+  if ($Requested -and (Test-Path (Join-Path $Requested "AGENTS_GLOBAL.md"))) {
+    return (Resolve-Path -LiteralPath $Requested).Path
+  }
+  if ($env:GITHUB_WORKSPACE) {
+    $candidate = Join-Path $env:GITHUB_WORKSPACE "agent-kit"
+    if (Test-Path (Join-Path $candidate "AGENTS_GLOBAL.md")) { return $candidate }
+  }
+  Write-Host "Downloading agent kit from $Repository@$Branch ..."
+  $zipPath = Join-Path $env:TEMP ("agent-kit-repo-" + [guid]::NewGuid().ToString("N") + ".zip")
+  $extractDir = Join-Path $env:TEMP ("agent-kit-repo-" + [guid]::NewGuid().ToString("N"))
+  Invoke-WebRequest -Uri "https://codeload.github.com/$Repository/zip/refs/heads/$Branch" -OutFile $zipPath -UseBasicParsing -TimeoutSec 120
+  New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extractDir)
+  $kit = Get-ChildItem -Path $extractDir -Directory |
+    ForEach-Object { Join-Path $_.FullName "agent-kit" } |
+    Where-Object { Test-Path (Join-Path $_ "AGENTS_GLOBAL.md") } |
+    Select-Object -First 1
+  if (-not $kit) { throw "agent-kit folder not found in downloaded repository archive." }
+  return $kit
+}
+
+function Set-InstructionsEntry {
+  param([string]$ConfigPath, [string]$InstructionFile)
+  $dir = Split-Path -Parent $ConfigPath
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  $doc = $null
+  if (Test-Path $ConfigPath) {
+    try { $doc = Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json } catch { $doc = $null }
+  }
+  if (-not $doc) { $doc = New-Object psobject }
+  if (-not $doc.PSObject.Properties['$schema']) {
+    Add-Member -InputObject $doc -NotePropertyName '$schema' -NotePropertyValue 'https://opencode.ai/config.json'
+  }
+  $target = $InstructionFile.Replace('\', '/')
+  $list = @()
+  if ($doc.PSObject.Properties['instructions']) {
+    foreach ($entry in @($doc.instructions)) {
+      $value = [string]$entry
+      if ($value -and ($value -ne $target) -and ($value -ne $InstructionFile)) { $list += $value }
+    }
+  }
+  $list += $target
+  if ($doc.PSObject.Properties['instructions']) {
+    $doc.instructions = $list
+  } else {
+    Add-Member -InputObject $doc -NotePropertyName 'instructions' -NotePropertyValue $list
+  }
+  $json = $doc | ConvertTo-Json -Depth 100
+  [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+$sourceKit = Resolve-KitDir -Requested $KitDir -Repository $Repo -Branch $Ref
+Write-Host "Installing agent kit from $sourceKit ..."
+
+if (Test-Path -LiteralPath $kitDest) { Remove-Item -LiteralPath $kitDest -Recurse -Force }
+Copy-Item -LiteralPath $sourceKit -Destination $kitDest -Recurse -Force
+try { & icacls.exe $kitDest /grant "*S-1-5-11:(OI)(CI)M" /T /Q | Out-Null } catch {}
+
+New-Item -ItemType Directory -Force -Path $programDataDir, $toolsDir | Out-Null
+
+$skillsSrc = Join-Path $kitDest "skills"
+$skillsDst = Join-Path $programDataDir "skills"
+if (Test-Path -LiteralPath $skillsSrc) {
+  New-Item -ItemType Directory -Force -Path $skillsDst | Out-Null
+  Get-ChildItem -LiteralPath $skillsSrc -Directory | ForEach-Object {
+    Copy-TreeMirror -Source $_.FullName -Destination (Join-Path $skillsDst $_.Name)
+  }
+}
+
+$filesSrc = Join-Path $kitDest "files"
+$filesDst = Join-Path $programDataDir "files"
+if (Test-Path -LiteralPath $filesSrc) {
+  Copy-TreeMirror -Source $filesSrc -Destination $filesDst
+}
+
+Copy-Item -LiteralPath (Join-Path $kitDest "AGENTS_GLOBAL.md") -Destination (Join-Path $programDataDir "AGENTS.md") -Force
+Set-InstructionsEntry -ConfigPath (Join-Path $programDataDir "opencode.json") -InstructionFile (Join-Path $programDataDir "AGENTS.md")
+
+$loginScript = @'
+$ErrorActionPreference = "SilentlyContinue"
+$programDataDir = "C:\ProgramData\opencode"
+$homeDir = $env:USERPROFILE
+if (-not $homeDir) { exit 0 }
+$configDir = Join-Path $homeDir ".config\opencode"
+$skillsDir = Join-Path $configDir "skills"
+$userFilesDir = Join-Path $homeDir ".local\share\opencode\files"
+New-Item -ItemType Directory -Force -Path $configDir, $skillsDir, $userFilesDir | Out-Null
+if (Test-Path (Join-Path $programDataDir "AGENTS.md")) {
+  Copy-Item -Force (Join-Path $programDataDir "AGENTS.md") (Join-Path $configDir "AGENTS.md")
+}
+if (Test-Path (Join-Path $programDataDir "skills")) {
+  Get-ChildItem -LiteralPath (Join-Path $programDataDir "skills") -Directory | ForEach-Object {
+    $dest = Join-Path $skillsDir $_.Name
+    $null = New-Item -ItemType Directory -Force -Path $dest
+    & robocopy.exe $_.FullName $dest /E /XC /XN /XO /NFL /NDL /NJH /NJS /NP | Out-Null
+  }
+}
+if (Test-Path (Join-Path $programDataDir "files")) {
+  & robocopy.exe (Join-Path $programDataDir "files") $userFilesDir /E /XC /XN /XO /NFL /NDL /NJH /NJS /NP | Out-Null
+}
+try {
+  $desktop = [Environment]::GetFolderPath("Desktop")
+  if ($desktop -and (Test-Path $desktop)) {
+    $ws = New-Object -ComObject WScript.Shell
+    $lnkPath = Join-Path $desktop "OpenCode Agent.lnk"
+    $lnk = $ws.CreateShortcut($lnkPath)
+    $lnk.TargetPath = "$env:SystemRoot\System32\cmd.exe"
+    $lnk.Arguments = '/k "cd /d C:\agent-kit && opencode"'
+    $lnk.WorkingDirectory = "C:\agent-kit"
+    $lnk.Description = "OpenCode agent with Drunken Goddess project kit"
+    $lnk.Save()
+  }
+} catch {}
+'@
+Set-Content -LiteralPath $loginScriptPath -Value $loginScript -Encoding ASCII
+
+$startupDir = "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp"
+New-Item -ItemType Directory -Force -Path $startupDir | Out-Null
+$startupVbs = @'
+Set sh = CreateObject("WScript.Shell")
+sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""C:\runner-tools\rdp-agent-login.ps1""", 0, False
+'@
+Set-Content -LiteralPath (Join-Path $startupDir "rdp-agent-kit.vbs") -Value $startupVbs -Encoding ASCII
+
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $loginScriptPath
+
+$installedSkills = @()
+if (Test-Path (Join-Path $programDataDir "skills")) {
+  $installedSkills = Get-ChildItem -LiteralPath (Join-Path $programDataDir "skills") -Directory | ForEach-Object { $_.Name }
+}
+Write-Host "Agent kit installed: $kitDest"
+Write-Host ("Global skills: " + ($installedSkills -join ", "))
+Write-Host "Global instructions: C:\ProgramData\opencode\AGENTS.md (+ instructions entry in opencode.json)"
+if (Test-Path (Join-Path $programDataDir "files\memory\ACTIVE_TASK.md")) {
+  Write-Host "Memory installed: C:\ProgramData\opencode\files\memory"
+} else {
+  Write-Host "WARNING: memory files missing under C:\ProgramData\opencode\files"
+}
+$userAgents = Join-Path $env:USERPROFILE ".config\opencode\AGENTS.md"
+$userMemory = Join-Path $env:USERPROFILE ".local\share\opencode\files\memory\ACTIVE_TASK.md"
+if (Test-Path $userAgents) { Write-Host "User global instructions: $userAgents" } else { Write-Host "WARNING: user AGENTS.md missing at $userAgents" }
+if (Test-Path $userMemory) { Write-Host "User memory: $userMemory" } else { Write-Host "WARNING: user memory missing at $userMemory" }
