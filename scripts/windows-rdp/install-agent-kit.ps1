@@ -44,8 +44,17 @@ function Resolve-KitDir {
   return $kit
 }
 
-function Set-InstructionsEntry {
-  param([string]$ConfigPath, [string]$InstructionFile)
+function Set-Prop {
+  param($Object, [string]$Name, $Value)
+  if ($Object.PSObject.Properties[$Name]) {
+    $Object.$Name = $Value
+  } else {
+    Add-Member -InputObject $Object -NotePropertyName $Name -NotePropertyValue $Value
+  }
+}
+
+function Update-OpenCodeConfig {
+  param([string]$ConfigPath, [string]$InstructionFile = "")
   $dir = Split-Path -Parent $ConfigPath
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $doc = $null
@@ -54,21 +63,38 @@ function Set-InstructionsEntry {
   }
   if (-not $doc) { $doc = New-Object psobject }
   if (-not $doc.PSObject.Properties['$schema']) {
-    Add-Member -InputObject $doc -NotePropertyName '$schema' -NotePropertyValue 'https://opencode.ai/config.json'
+    Set-Prop $doc '$schema' 'https://opencode.ai/config.json'
   }
-  $target = $InstructionFile.Replace('\', '/')
-  $list = @()
-  if ($doc.PSObject.Properties['instructions']) {
-    foreach ($entry in @($doc.instructions)) {
-      $value = [string]$entry
-      if ($value -and ($value -ne $target) -and ($value -ne $InstructionFile)) { $list += $value }
+  if ($InstructionFile) {
+    $target = $InstructionFile.Replace('\', '/')
+    $list = @()
+    if ($doc.PSObject.Properties['instructions']) {
+      foreach ($entry in @($doc.instructions)) {
+        $value = [string]$entry
+        if ($value -and ($value -ne $target) -and ($value -ne $InstructionFile)) { $list += $value }
+      }
     }
+    $list += $target
+    Set-Prop $doc 'instructions' $list
   }
-  $list += $target
-  if ($doc.PSObject.Properties['instructions']) {
-    $doc.instructions = $list
+  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free'
+  Set-Prop $doc 'default_agent' 'build'
+  $agents = $null
+  if ($doc.PSObject.Properties['agents'] -and $doc.agents) {
+    $agents = $doc.agents
   } else {
-    Add-Member -InputObject $doc -NotePropertyName 'instructions' -NotePropertyValue $list
+    $agents = New-Object psobject
+    Set-Prop $doc 'agents' $agents
+  }
+  foreach ($agentName in @('build', 'plan')) {
+    $agentObj = $null
+    if ($agents.PSObject.Properties[$agentName] -and $agents.$agentName) {
+      $agentObj = $agents.$agentName
+    } else {
+      $agentObj = New-Object psobject
+      Set-Prop $agents $agentName $agentObj
+    }
+    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#max'
   }
   $json = $doc | ConvertTo-Json -Depth 100
   [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -99,7 +125,8 @@ if (Test-Path -LiteralPath $filesSrc) {
 }
 
 Copy-Item -LiteralPath (Join-Path $kitDest "AGENTS_GLOBAL.md") -Destination (Join-Path $programDataDir "AGENTS.md") -Force
-Set-InstructionsEntry -ConfigPath (Join-Path $programDataDir "opencode.json") -InstructionFile (Join-Path $programDataDir "AGENTS.md")
+Update-OpenCodeConfig -ConfigPath (Join-Path $programDataDir "opencode.json") -InstructionFile (Join-Path $programDataDir "AGENTS.md")
+Update-OpenCodeConfig -ConfigPath (Join-Path $env:USERPROFILE ".config\opencode\opencode.json") -InstructionFile (Join-Path $programDataDir "AGENTS.md")
 
 $loginScript = @'
 $ErrorActionPreference = "SilentlyContinue"
@@ -112,6 +139,9 @@ $userFilesDir = Join-Path $homeDir ".local\share\opencode\files"
 New-Item -ItemType Directory -Force -Path $configDir, $skillsDir, $userFilesDir | Out-Null
 if (Test-Path (Join-Path $programDataDir "AGENTS.md")) {
   Copy-Item -Force (Join-Path $programDataDir "AGENTS.md") (Join-Path $configDir "AGENTS.md")
+}
+if (Test-Path (Join-Path $programDataDir "opencode.json")) {
+  Copy-Item -Force (Join-Path $programDataDir "opencode.json") (Join-Path $configDir "opencode.json")
 }
 if (Test-Path (Join-Path $programDataDir "skills")) {
   Get-ChildItem -LiteralPath (Join-Path $programDataDir "skills") -Directory | ForEach-Object {
