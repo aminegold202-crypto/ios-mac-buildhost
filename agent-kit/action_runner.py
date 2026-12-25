@@ -302,6 +302,10 @@ def cmd_run(args):
         "not redo completed work, finish the remaining work, and write/update the required "
         f"report {report}. Do not edit task-progress files and do not touch files outside the "
         "workspace.")
+    dispatch_msg = os.environ.get("INPUT_MESSAGE", "").strip()
+    if dispatch_msg:
+        resume_msg += "\n\nCurrent dispatch message (follow this): " + dispatch_msg
+        continue_msg += "\n\nCurrent dispatch message (follow this): " + dispatch_msg
     checkpointer = ckpt.make_checkpointer(work, work.name, unit)
     if checkpointer:
         checkpointer.start()
