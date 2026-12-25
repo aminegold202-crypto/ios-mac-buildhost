@@ -6,6 +6,10 @@ $ProgressPreference = "SilentlyContinue"
 $script:ProgramDataDir = "C:\ProgramData\opencode"
 $script:StatePath = Join-Path $script:ProgramDataDir "quota-recovery-state.json"
 $script:PoolPath = Join-Path $script:ProgramDataDir "vpngate-pool.json"
+$script:TaskQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
+$script:CurrentTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
+$script:KitDir = "C:\agent-kit"
+$script:WatchdogVersion = "2026-12-25-staged-complete-taskqueue"
 $script:TunnelIpFile = Join-Path $script:ProgramDataDir "rdp-tunnel-ip.txt"
 $script:LogPath = Join-Path $script:ProgramDataDir "quota-recovery.log"
 $script:OpenVpnConfigPath = "C:\ProgramData\vpngate.ovpn"
@@ -21,6 +25,16 @@ $script:MaxCandidatesPerRotation = 8
 $script:MaxRecoveryAttempts = 6
 $script:ProbeWaitSeconds = 75
 $script:RecoveryCooldownSeconds = 300
+
+# Worker agents 1-6 map to the Drunken Goddess agent-kit prompts (agent7 is main-agent only).
+$script:TaskCatalog = @{
+  1 = @{ agent = 1; unit = "U13"; prompt = "agent1.md"; report = "A03_ROUND_END.md"; title = "Match round end / growth / result" }
+  2 = @{ agent = 2; unit = "U14"; prompt = "agent2.md"; report = "A04_GAMEMENU.md"; title = "Game menu / WB_GameMenu pause overlay" }
+  3 = @{ agent = 3; unit = "U16"; prompt = "agent3.md"; report = "U16_SIM_SETTINGS_VERIFY.md"; title = "Simulator verification - settings" }
+  4 = @{ agent = 4; unit = "U17"; prompt = "agent4.md"; report = "U17_SIM_MATCH_E2E.md"; title = "Simulator verification - match e2e" }
+  5 = @{ agent = 5; unit = "U18"; prompt = "agent5.md"; report = "U18_DEVICE_BUILD.md"; title = "Device build + package + fetch" }
+  6 = @{ agent = 6; unit = "U19"; prompt = "agent6.md"; report = "U19_IPA_VALIDATION.md"; title = "IPA validation" }
+}
 
 try { New-Item -ItemType Directory -Force -Path $script:ProgramDataDir, "C:\runner-tools" | Out-Null } catch {}
 
@@ -58,6 +72,8 @@ function New-RecoveryState {
     usedIps = @()
     failedIps = @()
     handledErrors = @{}
+    sessionTasks = @{}
+    handledCompletions = @{}
     currentConfig = ""
     currentVpnIp = ""
     nextRecoveryAllowedAt = ""
@@ -81,6 +97,11 @@ function Load-RecoveryState {
   }
   if (-not $state.ContainsKey("handledErrors") -or -not ($state["handledErrors"] -is [System.Collections.IDictionary])) {
     $state["handledErrors"] = @{}
+  }
+  foreach ($dictKey in @("sessionTasks", "handledCompletions")) {
+    if (-not $state.ContainsKey($dictKey) -or -not ($state[$dictKey] -is [System.Collections.IDictionary])) {
+      $state[$dictKey] = @{}
+    }
   }
   foreach ($key in @("date", "currentConfig", "currentVpnIp", "nextRecoveryAllowedAt")) {
     if (-not $state.ContainsKey($key)) { $state[$key] = "" }
@@ -252,20 +273,331 @@ function Test-NewSessionReply {
         if ($m.type -eq "user") { break }
         if ($m.error) {
           $errJson = $m.error | ConvertTo-Json -Compress -Depth 6
-          if ($errJson -match "free-limit|FreeUsageLimit|Free usage limit|usage limit reached|QuotaExceeded") {
-            return @{ Status = "free_limit"; MessageId = [string]$m.id; Error = $errJson }
+          $retryAfterMs = [long]0
+          try { if ($m.error.retryAfterMs) { $retryAfterMs = [long]$m.error.retryAfterMs } } catch {}
+          if ($retryAfterMs -le 0) {
+            $mm = [regex]::Match($errJson, '"retryAfterMs"\s*:\s*(\d+)')
+            if ($mm.Success) { [void][long]::TryParse($mm.Groups[1].Value, [ref]$retryAfterMs) }
           }
-          return @{ Status = "other_error"; MessageId = [string]$m.id; Error = $errJson }
+          if ($errJson -match "free-limit|FreeUsageLimit|Free usage limit|usage limit reached|QuotaExceeded") {
+            return @{ Status = "free_limit"; MessageId = [string]$m.id; Error = $errJson; RetryAfterMs = $retryAfterMs }
+          }
+          return @{ Status = "other_error"; MessageId = [string]$m.id; Error = $errJson; RetryAfterMs = $retryAfterMs }
         }
-        if ($m.type -eq "assistant") {
-          return @{ Status = "ok"; MessageId = [string]$m.id }
+        if ($m.type -eq "assistant" -or $m.type -eq "synthetic" -or $m.type -eq "shell") {
+          return @{ Status = "ok"; MessageId = [string]$m.id; Error = ""; RetryAfterMs = [long]0 }
+        }
+        if ($m.type -eq "idle" -and [string]$m.outcome -eq "succeeded") {
+          return @{ Status = "ok"; MessageId = [string]$m.id; Error = ""; RetryAfterMs = [long]0 }
         }
       }
     } catch {
-      Write-Log "Polling new session ${SessionId} failed: $($_.Exception.Message)"
+      Write-Log "Polling session ${SessionId} failed: $($_.Exception.Message)"
     }
   }
-  return @{ Status = "pending"; MessageId = ""; Error = "" }
+  return @{ Status = "pending"; MessageId = ""; Error = ""; RetryAfterMs = [long]0 }
+}
+
+function Get-TaskSpec {
+  param([int]$Agent)
+  if ($script:TaskCatalog.ContainsKey($Agent)) { return $script:TaskCatalog[$Agent] }
+  return $null
+}
+
+function Get-WorkspaceDir {
+  param($Session, [string]$Fallback = "")
+  $dir = ""
+  if ($Session -and $Session.location -and $Session.location.directory) { $dir = [string]$Session.location.directory }
+  if (-not $dir) { $dir = $Fallback }
+  if (-not $dir -and (Test-Path -LiteralPath $script:KitDir)) { $dir = $script:KitDir }
+  if (-not $dir) { $dir = "C:\Users\RDP" }
+  return $dir
+}
+
+function ConvertFrom-EpochMs {
+  param($Ms)
+  try { return [DateTimeOffset]::FromUnixTimeMilliseconds([long]$Ms).UtcDateTime } catch { return (Get-Date).ToUniversalTime() }
+}
+
+function ConvertTo-UtcDate {
+  param([string]$Text)
+  try {
+    return [DateTime]::Parse($Text, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+  } catch { return $null }
+}
+
+function Get-TaskPromptText {
+  param([string]$Directory, $Task)
+  $dir = $Directory; if (-not $dir) { $dir = $script:KitDir }
+  if (-not $Task -or -not $Task.prompt) { return "" }
+  $path = Join-Path $dir ([string]$Task.prompt)
+  if (-not (Test-Path -LiteralPath $path)) { return "" }
+  try { return [string](Get-Content -Raw -LiteralPath $path -ErrorAction Stop) } catch { return "" }
+}
+
+function Update-TaskMarkdown {
+  param([string]$Directory, $Task)
+  $dir = $Directory; if (-not $dir) { $dir = $script:KitDir }
+  $text = Get-TaskPromptText -Directory $dir -Task $Task
+  if (-not $text) {
+    Write-Log "Task prompt file missing for agent=$([string]$Task.agent) in $dir"
+    return $false
+  }
+  try {
+    [IO.File]::WriteAllText((Join-Path $dir "TASK.md"), $text, (New-Object System.Text.UTF8Encoding($false)))
+    return $true
+  } catch {
+    Write-Log "Could not write TASK.md in ${dir}: $($_.Exception.Message)"
+    return $false
+  }
+}
+
+function Set-CurrentTaskRecord {
+  param($State, [string]$Directory, $Task, [string]$SessionId = "", [switch]$PreserveAssignedAt)
+  $assignedAt = [string]$Task.assignedAt
+  if (-not $PreserveAssignedAt) { $assignedAt = (Get-Date).ToUniversalTime().ToString("o") }
+  if (-not $assignedAt) { $assignedAt = (Get-Date).ToUniversalTime().ToString("o") }
+  $record = @{
+    agent = [int]$Task.agent
+    unit = [string]$Task.unit
+    prompt = [string]$Task.prompt
+    report = [string]$Task.report
+    title = [string]$Task.title
+    assignedAt = $assignedAt
+  }
+  if ($SessionId) {
+    if (-not $State.sessionTasks -or -not ($State.sessionTasks -is [System.Collections.IDictionary])) { $State.sessionTasks = @{} }
+    $State.sessionTasks[$SessionId] = $record
+  }
+  try {
+    [IO.File]::WriteAllText($script:CurrentTaskPath, ($record | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+  } catch {
+    Write-Log "Could not write current task file: $($_.Exception.Message)"
+  }
+  [void](Update-TaskMarkdown -Directory $Directory -Task $record)
+  return $record
+}
+
+function Get-TaskQueue {
+  if (-not (Test-Path -LiteralPath $script:TaskQueuePath)) { return @() }
+  try {
+    $doc = Get-Content -Raw -LiteralPath $script:TaskQueuePath -ErrorAction Stop | ConvertFrom-Json
+    $items = @()
+    if ($doc -and $doc.PSObject.Properties['queue']) { $items = @($doc.queue) }
+    elseif ($doc -is [System.Collections.IEnumerable] -and -not ($doc -is [string])) { $items = @($doc) }
+    $out = @()
+    foreach ($it in $items) {
+      $n = 0
+      if ([int]::TryParse([string]$it, [ref]$n) -and $script:TaskCatalog.ContainsKey($n)) { $out += $n }
+    }
+    return $out
+  } catch {
+    Write-Log "Queue load error: $($_.Exception.Message)"
+    return @()
+  }
+}
+
+function Save-TaskQueue {
+  param([int[]]$Queue)
+  try {
+    $doc = @{ queue = @($Queue) }
+    [IO.File]::WriteAllText($script:TaskQueuePath, ($doc | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+  } catch {
+    Write-Log "Queue save error: $($_.Exception.Message)"
+  }
+}
+
+function Get-TaskForSession {
+  param($Svc, $State, $Session)
+  $sid = [string]$Session.id
+  if ($State.sessionTasks -and ($State.sessionTasks -is [System.Collections.IDictionary]) -and $State.sessionTasks.ContainsKey($sid)) {
+    $existing = $State.sessionTasks[$sid]
+    if ($existing -and $existing.agent) {
+      $specExisting = Get-TaskSpec -Agent ([int]$existing.agent)
+      if ($specExisting) {
+        $assignedExisting = [string]$existing.assignedAt
+        if (-not $assignedExisting) { $assignedExisting = (ConvertFrom-EpochMs -Ms $Session.time.created).ToString("o") }
+        return @{
+          agent = [int]$specExisting.agent
+          unit = [string]$specExisting.unit
+          prompt = [string]$specExisting.prompt
+          report = [string]$specExisting.report
+          title = [string]$specExisting.title
+          assignedAt = $assignedExisting
+        }
+      }
+    }
+  }
+  $currentAgent = 1
+  $assignedAt = ""
+  try {
+    if (Test-Path -LiteralPath $script:CurrentTaskPath) {
+      $doc = Get-Content -Raw -LiteralPath $script:CurrentTaskPath -ErrorAction Stop | ConvertFrom-Json
+      if ($doc -and $doc.agent -and $script:TaskCatalog.ContainsKey([int]$doc.agent)) { $currentAgent = [int]$doc.agent }
+      if ($doc -and $doc.assignedAt) { $assignedAt = [string]$doc.assignedAt }
+    }
+  } catch {}
+  $spec = Get-TaskSpec -Agent $currentAgent
+  if (-not $assignedAt) {
+    try { $assignedAt = (ConvertFrom-EpochMs -Ms $Session.time.created).ToString("o") } catch { $assignedAt = (Get-Date).ToUniversalTime().ToString("o") }
+  }
+  $t = @{
+    agent = [int]$spec.agent
+    unit = [string]$spec.unit
+    prompt = [string]$spec.prompt
+    report = [string]$spec.report
+    title = [string]$spec.title
+    assignedAt = $assignedAt
+  }
+  if (-not $State.sessionTasks -or -not ($State.sessionTasks -is [System.Collections.IDictionary])) { $State.sessionTasks = @{} }
+  $State.sessionTasks[$sid] = $t
+  Save-RecoveryState -State $State
+  Write-Log "Tracking task for session $sid`: agent=$($t.agent) unit=$($t.unit) report=$($t.report)"
+  return $t
+}
+
+function Test-TaskReportExists {
+  param([string]$Directory, $Task)
+  if (-not $Task -or -not $Task.report) { return $false }
+  $dir = $Directory; if (-not $dir) { $dir = $script:KitDir }
+  $path = Join-Path $dir ([string]$Task.report)
+  if (-not (Test-Path -LiteralPath $path)) { return $false }
+  try {
+    $fi = Get-Item -LiteralPath $path -ErrorAction Stop
+    if ($fi.Length -le 0) { return $false }
+    if ($Task.assignedAt) {
+      $assigned = ConvertTo-UtcDate -Text ([string]$Task.assignedAt)
+      if ($assigned -and ($fi.LastWriteTimeUtc -lt $assigned.AddSeconds(-5))) { return $false }
+    }
+    return $true
+  } catch { return $false }
+}
+
+function Get-ActiveSessionIds {
+  param($Svc)
+  $ids = @()
+  try {
+    $r = Invoke-OpenCodeApi -Svc $Svc -Path "/api/session/active" -TimeoutSec 8
+    if ($r -and $r.data) {
+      foreach ($p in $r.data.PSObject.Properties) { $ids += [string]$p.Name }
+    }
+  } catch {}
+  return $ids
+}
+
+function Get-CompletedIdleEvent {
+  param($Svc, $State, [string[]]$ActiveIds = @())
+  $sessions = @(Get-OpenCodeSessions -Svc $Svc -Limit 8)
+  foreach ($s in $sessions) {
+    if (-not $s -or -not $s.id) { continue }
+    $sid = [string]$s.id
+    if ($ActiveIds -contains $sid) { continue }
+    try {
+      $r = Invoke-OpenCodeApi -Svc $Svc -Path ("/api/session/" + $sid + "/message?order=desc&limit=8") -TimeoutSec 8
+      $msgs = @($r.data)
+      if ($msgs.Count -eq 0) { continue }
+      $m = $msgs[0]
+      if (-not $m) { continue }
+      if ([string]$m.type -ne "idle") { continue }
+      if ([string]$m.outcome -ne "succeeded") { continue }
+      if ($m.error) { continue }
+      $fp = $sid + "|" + [string]$m.id
+      if ($State.handledCompletions -and ($State.handledCompletions -is [System.Collections.IDictionary]) -and $State.handledCompletions.ContainsKey($fp)) { continue }
+      return @{ Session = $s; IdleMessage = $m; Fingerprint = $fp }
+    } catch {}
+  }
+  return $null
+}
+
+function Get-NextTaskForSession {
+  param($Svc, $State, $Session, $CompletedTask)
+  $sid = [string]$Session.id
+  $dir = Get-WorkspaceDir -Session $Session
+  $queue = @(Get-TaskQueue)
+  $newSpec = $null
+  $remaining = @()
+  for ($i = 0; $i -lt $queue.Count; $i++) {
+    $agentId = [int]$queue[$i]
+    $spec = Get-TaskSpec -Agent $agentId
+    if (-not $spec) { continue }
+    if ($CompletedTask -and ([int]$CompletedTask.agent -eq $agentId)) {
+      Write-Log "Skipping queued agent=$agentId`: same as completed task"
+      continue
+    }
+    if (Test-Path -LiteralPath (Join-Path $dir ([string]$spec.report))) {
+      Write-Log "Skipping queued task agent=$agentId unit=$($spec.unit): report $($spec.report) already exists"
+      continue
+    }
+    if (-not $newSpec) { $newSpec = $spec } else { $remaining += $agentId }
+  }
+  if (-not $newSpec) {
+    if ($queue.Count -gt 0) { Save-TaskQueue -Queue ([int[]]$remaining) }
+    return @{ Ok = $false; Reason = "queue_empty" }
+  }
+  $promptText = Get-TaskPromptText -Directory $dir -Task $newSpec
+  if (-not $promptText) {
+    Write-Log "Task prompt missing for agent=$($newSpec.agent) in $dir; dropping task"
+    Save-TaskQueue -Queue ([int[]]$remaining)
+    return @{ Ok = $false; Reason = "prompt_missing" }
+  }
+  $record = Set-CurrentTaskRecord -State $State -Directory $dir -Task $newSpec -SessionId $sid
+  try {
+    $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text $promptText
+    Save-TaskQueue -Queue ([int[]]$remaining)
+    Write-Log "Assigned new task to session $sid`: agent=$($record.agent) unit=$($record.unit) report=$($record.report) (prompt=$($record.prompt), queue remaining=$($remaining.Count))"
+    return @{ Ok = $true; Task = $record }
+  } catch {
+    Write-Log "Sending new task to session $sid failed: $($_.Exception.Message)"
+    if ($CompletedTask) {
+      [void](Set-CurrentTaskRecord -State $State -Directory $dir -Task $CompletedTask -SessionId $sid -PreserveAssignedAt)
+    }
+    Save-TaskQueue -Queue ([int[]](@($newSpec.agent) + $remaining))
+    return @{ Ok = $false; Reason = "send_failed" }
+  }
+}
+
+function Invoke-TaskCompletionCheck {
+  param($Svc, $State)
+  $active = @(Get-ActiveSessionIds -Svc $Svc)
+  $evt = Get-CompletedIdleEvent -Svc $Svc -State $State -ActiveIds $active
+  if (-not $evt) { return }
+  $sid = [string]$evt.Session.id
+  $fp = [string]$evt.Fingerprint
+  $dir = Get-WorkspaceDir -Session $evt.Session
+  $task = Get-TaskForSession -Svc $Svc -State $State -Session $evt.Session
+  if (-not (Test-TaskReportExists -Directory $dir -Task $task)) {
+    Write-Log "Session $sid finished a turn (idle=$($evt.IdleMessage.id)) but deliverable $($task.report) for agent=$($task.agent) unit=$($task.unit) is missing or older than task start; not assigning a new task."
+    $State.handledCompletions[$fp] = @{ status = "report_missing"; session = $sid; agent = [int]$task.agent; unit = [string]$task.unit; report = [string]$task.report; at = (Get-Date).ToString("o") }
+    Save-RecoveryState -State $State
+    return
+  }
+  Write-Log "Task complete: session=$sid agent=$($task.agent) unit=$($task.unit) report=$($task.report)"
+  $next = Get-NextTaskForSession -Svc $Svc -State $State -Session $evt.Session -CompletedTask $task
+  if ($next -and $next.Ok) {
+    $entry = @{
+      status = "assigned"
+      session = $sid
+      completedAgent = [int]$task.agent
+      completedUnit = [string]$task.unit
+      report = [string]$task.report
+      nextAgent = [int]$next.Task.agent
+      nextUnit = [string]$next.Task.unit
+      nextReport = [string]$next.Task.report
+      nextAssignedAt = [string]$next.Task.assignedAt
+      at = (Get-Date).ToString("o")
+    }
+    $State.handledCompletions[$fp] = $entry
+    Save-RecoveryState -State $State
+    Write-Log "Completion handled: session=$sid completed agent=$($task.agent)/$($task.unit) -> assigned agent=$($next.Task.agent)/$($next.Task.unit)"
+  } elseif ($next -and $next.Reason -eq "send_failed") {
+    Write-Log "Completion handling postponed: could not send new task to session $sid; will retry."
+    Save-RecoveryState -State $State
+  } else {
+    $entry = @{ status = "queue_empty"; session = $sid; completedAgent = [int]$task.agent; completedUnit = [string]$task.unit; report = [string]$task.report; at = (Get-Date).ToString("o") }
+    $State.handledCompletions[$fp] = $entry
+    Save-RecoveryState -State $State
+    Write-Log "Completion handled: session=$sid agent=$($task.agent)/$($task.unit) done; no more tasks in queue."
+  }
 }
 
 function Get-ExternalIp {
@@ -797,6 +1129,17 @@ function Restart-OpenCodeService {
   return @{ Ok = $true; Svc = $newSvc; Pid = $lastPid }
 }
 
+function Get-NextRecoveryAllowedTime {
+  param([long]$RetryAfterMs = 0)
+  $min = (Get-Date).AddSeconds($script:RecoveryCooldownSeconds)
+  if ($RetryAfterMs -gt 0) {
+    # Free-limit is window-based; wait past the reported reset plus a small buffer.
+    $reset = (Get-Date).AddMilliseconds($RetryAfterMs).AddSeconds(60)
+    if ($reset -gt $min) { return $reset }
+  }
+  return $min
+}
+
 function Invoke-QuotaRecovery {
   param($Svc, $Event, $State)
   $now = Get-Date
@@ -809,106 +1152,153 @@ function Invoke-QuotaRecovery {
   $sid = [string]$Event.Session.id
   $fp = [string]$Event.Fingerprint
   $template = Get-RecoveryTemplate -Session $Event.Session
-  $entry = @{ status = "started"; oldSession = $sid; at = $now.ToString("o") }
+  $task = $null
+  try { $task = Get-TaskForSession -Svc $Svc -State $State -Session $Event.Session } catch { Write-Log "Could not resolve current task: $($_.Exception.Message)" }
+  $entry = @{ status = "started"; oldSession = $sid; at = $now.ToString("o"); retryAfterAt = "" }
+  if ($task) {
+    $entry.agent = [int]$task.agent
+    $entry.unit = [string]$task.unit
+  }
   $State.handledErrors[$fp] = $entry
   Save-RecoveryState -State $State
-  $currentTargetId = $sid
-  $maxAttempts = [int]$script:MaxRecoveryAttempts
-  for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-    Write-Log "Recovery attempt $attempt/$maxAttempts for session $sid (limit message $fp): new VPN IP -> delete session -> restart -> continue"
-    $rot = Invoke-VpnRotation -State $State
-    if (-not $rot.Ok) {
-      Write-Log "VPN rotation failed: $($rot.Reason)"
-      $entry.status = "vpn_failed"
-      $State.handledErrors[$fp] = $entry
-      $State.nextRecoveryAllowedAt = (Get-Date).AddSeconds($script:RecoveryCooldownSeconds).ToString("o")
-      Save-RecoveryState -State $State
-      return
-    }
-    $vpnIp = [string]$rot.Ip
-    $vpnConfig = [string]$rot.Config
-    Write-Log "New VPN egress: $vpnIp (config=$vpnConfig, server=$($rot.ServerIp))"
 
-    if ($currentTargetId) {
-      $deleted = Remove-OpenCodeSession -Svc $Svc -SessionId $currentTargetId
-      if (-not $deleted) {
-        $entry.status = "delete_failed"
-        $State.handledErrors[$fp] = $entry
-        $State.nextRecoveryAllowedAt = (Get-Date).AddSeconds($script:RecoveryCooldownSeconds).ToString("o")
-        Save-RecoveryState -State $State
-        return
-      }
-      $currentTargetId = ""
-    }
+  # Stage 1: rotate VPN IP, then tell the SAME session "complete".
+  Write-Log "Stage 1/2 for session $sid (limit message $fp): rotate VPN -> send 'complete' to same session"
+  $rot = Invoke-VpnRotation -State $State
+  if (-not $rot.Ok) {
+    Write-Log "VPN rotation failed: $($rot.Reason)"
+    $entry.status = "vpn_failed"
+    $State.handledErrors[$fp] = $entry
+    $State.nextRecoveryAllowedAt = (Get-NextRecoveryAllowedTime -RetryAfterMs 0).ToString("o")
+    Save-RecoveryState -State $State
+    return
+  }
+  $vpnIp = [string]$rot.Ip
+  $vpnConfig = [string]$rot.Config
+  $entry.vpnIp = $vpnIp
+  $entry.vpnConfig = $vpnConfig
+  $entry.serverIp = [string]$rot.ServerIp
+  Write-Log "New VPN egress: $vpnIp (config=$vpnConfig, server=$($rot.ServerIp))"
 
-    $restart = Restart-OpenCodeService -Svc $Svc -Reason ("quota-recovery attempt " + $attempt)
-    if (-not $restart.Ok) {
-      Write-Log "Service restart failed during recovery: $($restart.Reason)"
-      $entry.status = "restart_failed"
-      $State.handledErrors[$fp] = $entry
-      $State.nextRecoveryAllowedAt = (Get-Date).AddSeconds($script:RecoveryCooldownSeconds).ToString("o")
-      Save-RecoveryState -State $State
-      return
-    }
-    $Svc = $restart.Svc
-
-    $newSession = $null
-    try {
-      $newSession = New-OpenCodeSession -Svc $Svc -Template $template
-    } catch {
-      Write-Log "Creating fresh session failed: $($_.Exception.Message)"
-      $entry.status = "create_failed"
-      $State.handledErrors[$fp] = $entry
-      $State.nextRecoveryAllowedAt = (Get-Date).AddSeconds($script:RecoveryCooldownSeconds).ToString("o")
-      Save-RecoveryState -State $State
-      return
-    }
-    $newId = [string]$newSession.id
-    Write-Log "Created fresh session $newId (directory=$($template.Directory), agent=$($template.Agent))"
-    try {
-      $null = Send-OpenCodePrompt -Svc $Svc -SessionId $newId -Text "continue"
-      Write-Log "Sent 'continue' to fresh session $newId via VPN $vpnIp"
-    } catch {
-      Write-Log "Sending 'continue' to fresh session $newId failed: $($_.Exception.Message)"
-      $null = Remove-OpenCodeSession -Svc $Svc -SessionId $newId
-      $entry.status = "prompt_failed"
-      $State.handledErrors[$fp] = $entry
-      $State.nextRecoveryAllowedAt = (Get-Date).AddSeconds($script:RecoveryCooldownSeconds).ToString("o")
-      Save-RecoveryState -State $State
-      return
-    }
-
-    $check = Test-NewSessionReply -Svc $Svc -SessionId $newId -TimeoutSeconds $script:ProbeWaitSeconds
-    if ($check.Status -eq "ok" -or $check.Status -eq "pending") {
+  $stage1Check = $null
+  $stage1Sent = $false
+  try {
+    $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text "complete"
+    $stage1Sent = $true
+    Write-Log "Sent 'complete' to session $sid via VPN $vpnIp"
+  } catch {
+    Write-Log "Sending 'complete' to session $sid failed: $($_.Exception.Message)"
+  }
+  if ($stage1Sent) {
+    $stage1Check = Test-NewSessionReply -Svc $Svc -SessionId $sid -TimeoutSeconds $script:ProbeWaitSeconds
+    if ($stage1Check.Status -eq "ok" -or $stage1Check.Status -eq "pending") {
       $entry.status = "recovered"
-      $entry.newSession = $newId
-      $entry.config = $vpnConfig
-      $entry.ip = $vpnIp
-      $entry.serverIp = [string]$rot.ServerIp
+      $entry.stage = 1
+      $entry.newSession = $sid
       $entry.recoveredAt = (Get-Date).ToString("o")
-      $entry.result = $check.Status
+      $entry.result = $stage1Check.Status
       $State.handledErrors[$fp] = $entry
       $State.nextRecoveryAllowedAt = ""
       Save-RecoveryState -State $State
-      Write-Log "Recovery completed: session $sid -> $newId via VPN $vpnConfig ($vpnIp), status=$($check.Status)"
+      Write-Log "Stage 1 recovery succeeded: same session $sid resumed after 'complete' via VPN $vpnConfig ($vpnIp), status=$($stage1Check.Status)"
       return
     }
-
-    Write-Log "Fresh session $newId on VPN $vpnIp failed check: status=$($check.Status) message=$($check.MessageId) error=$($check.Error)"
-    $State.failedIps = @(@($State.failedIps) + @($vpnIp, [string]$rot.ServerIp) | Where-Object { $_ } | Select-Object -Unique)
-    $entry.lastFailedIp = $vpnIp
-    $entry.lastFailedAt = (Get-Date).ToString("o")
-    $entry.status = "retrying"
-    $State.handledErrors[$fp] = $entry
-    Save-RecoveryState -State $State
-    $null = Remove-OpenCodeSession -Svc $Svc -SessionId $newId
-    $currentTargetId = ""
+    Write-Log "Stage 1 failed: same session $sid still limited/error: status=$($stage1Check.Status) message=$($stage1Check.MessageId) error=$($stage1Check.Error)"
+  } else {
+    $stage1Check = @{ Status = "prompt_failed"; MessageId = ""; Error = ""; RetryAfterMs = [long]0 }
   }
-  Write-Log "Quota recovery exhausted after $maxAttempts attempts; cooldown for $($script:RecoveryCooldownSeconds)s."
+  $retryAfterMs = [long]0
+  if ($stage1Check -and $stage1Check.RetryAfterMs) { $retryAfterMs = [long]$stage1Check.RetryAfterMs }
+
+  # Stage 2: delete session -> restart OpenCode service (CLI "service restart", i.e. /restart) -> fresh session -> send "complete".
+  Write-Log "Stage 2/2 for session ${sid}: delete session -> restart OpenCode service -> fresh session -> send 'complete'"
+  $deleted = Remove-OpenCodeSession -Svc $Svc -SessionId $sid
+  if (-not $deleted) {
+    $entry.status = "delete_failed"
+    $entry.stage = 2
+    $State.handledErrors[$fp] = $entry
+    $retryAt = Get-NextRecoveryAllowedTime -RetryAfterMs $retryAfterMs
+    $entry.retryAfterAt = $retryAt.ToString("o")
+    $State.nextRecoveryAllowedAt = $retryAt.ToString("o")
+    Save-RecoveryState -State $State
+    return
+  }
+  $restart = Restart-OpenCodeService -Svc $Svc -Reason "quota-recovery staged restart"
+  if (-not $restart.Ok) {
+    Write-Log "Service restart failed during recovery: $($restart.Reason)"
+    $entry.status = "restart_failed"
+    $entry.stage = 2
+    $State.handledErrors[$fp] = $entry
+    $retryAt = Get-NextRecoveryAllowedTime -RetryAfterMs $retryAfterMs
+    $entry.retryAfterAt = $retryAt.ToString("o")
+    $State.nextRecoveryAllowedAt = $retryAt.ToString("o")
+    Save-RecoveryState -State $State
+    return
+  }
+  $Svc = $restart.Svc
+
+  $newSession = $null
+  try {
+    $newSession = New-OpenCodeSession -Svc $Svc -Template $template
+  } catch {
+    Write-Log "Creating fresh session failed: $($_.Exception.Message)"
+    $entry.status = "create_failed"
+    $entry.stage = 2
+    $State.handledErrors[$fp] = $entry
+    $retryAt = Get-NextRecoveryAllowedTime -RetryAfterMs $retryAfterMs
+    $entry.retryAfterAt = $retryAt.ToString("o")
+    $State.nextRecoveryAllowedAt = $retryAt.ToString("o")
+    Save-RecoveryState -State $State
+    return
+  }
+  $newId = [string]$newSession.id
+  Write-Log "Created fresh session $newId (directory=$($template.Directory), agent=$($template.Agent))"
+  if ($task) {
+    try { [void](Set-CurrentTaskRecord -State $State -Directory $template.Directory -Task $task -SessionId $newId -PreserveAssignedAt) } catch {}
+  }
+  try {
+    $null = Send-OpenCodePrompt -Svc $Svc -SessionId $newId -Text "complete"
+    Write-Log "Sent 'complete' to fresh session $newId via VPN $vpnIp"
+  } catch {
+    Write-Log "Sending 'complete' to fresh session $newId failed: $($_.Exception.Message)"
+    $null = Remove-OpenCodeSession -Svc $Svc -SessionId $newId
+    $entry.status = "prompt_failed"
+    $entry.stage = 2
+    $State.handledErrors[$fp] = $entry
+    $retryAt = Get-NextRecoveryAllowedTime -RetryAfterMs $retryAfterMs
+    $entry.retryAfterAt = $retryAt.ToString("o")
+    $State.nextRecoveryAllowedAt = $retryAt.ToString("o")
+    Save-RecoveryState -State $State
+    return
+  }
+
+  $check = Test-NewSessionReply -Svc $Svc -SessionId $newId -TimeoutSeconds $script:ProbeWaitSeconds
+  if ($check.Status -eq "ok" -or $check.Status -eq "pending") {
+    $entry.status = "recovered"
+    $entry.stage = 2
+    $entry.newSession = $newId
+    $entry.recoveredAt = (Get-Date).ToString("o")
+    $entry.result = $check.Status
+    $State.handledErrors[$fp] = $entry
+    $State.nextRecoveryAllowedAt = ""
+    Save-RecoveryState -State $State
+    Write-Log "Stage 2 recovery succeeded: session $sid -> $newId via VPN $vpnConfig ($vpnIp), status=$($check.Status)"
+    return
+  }
+
+  Write-Log "Stage 2 failed: fresh session $newId on VPN $vpnIp failed check: status=$($check.Status) message=$($check.MessageId) error=$($check.Error)"
+  if ($check.RetryAfterMs -and [long]$check.RetryAfterMs -gt $retryAfterMs) { $retryAfterMs = [long]$check.RetryAfterMs }
+  $State.failedIps = @(@($State.failedIps) + @($vpnIp, [string]$rot.ServerIp) | Where-Object { $_ } | Select-Object -Unique)
+  $null = Remove-OpenCodeSession -Svc $Svc -SessionId $newId
+  $entry.lastFailedIp = $vpnIp
+  $entry.lastFailedAt = (Get-Date).ToString("o")
   $entry.status = "failed"
+  $retryAt = Get-NextRecoveryAllowedTime -RetryAfterMs $retryAfterMs
+  $entry.retryAfterAt = $retryAt.ToString("o")
   $State.handledErrors[$fp] = $entry
-  $State.nextRecoveryAllowedAt = (Get-Date).AddSeconds($script:RecoveryCooldownSeconds).ToString("o")
+  $State.nextRecoveryAllowedAt = $retryAt.ToString("o")
   Save-RecoveryState -State $State
+  Write-Log "Quota recovery failed after both stages; next recovery allowed at $($retryAt.ToString('o')) (retryAfterMs=$retryAfterMs)."
 }
 
 if ($FunctionsOnly) { return }
@@ -925,7 +1315,7 @@ if (-not $state.date -or $state.date -ne $today) {
   Save-RecoveryState -State $state
   Write-Log "New day ${today}: reset daily VPN usage state."
 }
-Write-Log "Quota recovery watchdog started (pid=$PID)."
+Write-Log "Quota recovery watchdog started (pid=$PID, version=$($script:WatchdogVersion))."
 
 while ($true) {
   try {
@@ -954,11 +1344,23 @@ while ($true) {
         Invoke-QuotaRecovery -Svc $svc -Event $event -State $state
       }
     }
+    try {
+      Invoke-TaskCompletionCheck -Svc $svc -State $state
+    } catch {
+      Write-Log "Completion check error: $($_.Exception.Message)"
+    }
     if ($state.handledErrors.Count -gt 60) {
       $keys = @($state.handledErrors.Keys | Select-Object -Last 40)
       $keep = @{}
       foreach ($k in $keys) { $keep[$k] = $state.handledErrors[$k] }
       $state.handledErrors = $keep
+      Save-RecoveryState -State $state
+    }
+    if ($state.handledCompletions -and $state.handledCompletions.Count -gt 60) {
+      $keysC = @($state.handledCompletions.Keys | Select-Object -Last 40)
+      $keepC = @{}
+      foreach ($k in $keysC) { $keepC[$k] = $state.handledCompletions[$k] }
+      $state.handledCompletions = $keepC
       Save-RecoveryState -State $state
     }
   } catch {
