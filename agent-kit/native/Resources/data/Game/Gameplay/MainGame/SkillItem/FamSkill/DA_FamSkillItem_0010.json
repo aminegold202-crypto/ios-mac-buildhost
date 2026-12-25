@@ -1,0 +1,29 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "bIsEnabled": 0,
+  "SkillItemID": 10,
+  "ItemName": "[DA_LocalizeTextData_FamRule:SYS_01RUL_10_00]",
+  "Icon": "RuleIcon",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "RuleIcon",
+        "RuleIcon",
+        "RuleIcon"
+      ],
+      "SkillName": "[DA_LocalizeTextData_FamRule:SYS_01RUL_10_00]",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [],
+          "SkillDescriptionMain": "[DA_LocalizeTextData_FamRule:SYS_01RUL_10_01]"
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_LUST02",
+  "Category": 0,
+  "SoulName": "Lustful Soul Ⅱ",
+  "DescriptionMain": "If you want my power, dear,\ncrave the Sin of Lust and confess.",
+  "DescriptionSub": "The \"Pukey Kiss\" Drunken Deception card will be enhanced.\nIts Lv. 2 effect becomes available once your intoxication is high enough.",
+  "AcceptDescription": "You who pile sin upon sin. For the sake of that sin, I'll give my soul over to you.\nNow drink it down in one breath, won't you?",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_070",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_070_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 5,
+  "DrawSeriesID": "Lust",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_LUST01"
+    ],
+    "RequiredTipID": "LustSoul"
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0009 (Pukey Kiss)"
+    ],
+    "RankUpTo": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_GLUTTONY01",
+  "Category": 0,
+  "SoulName": "Gluttonous Soul Ⅰ",
+  "DescriptionMain": "Want my power, pal?\nThen own up to the Sin of Gluttony and confess.",
+  "DescriptionSub": "Hell's liquor \"Beelzebourbon\" can now show up in Russian roulette.\nAfter you drink it, you will obtain the \"Doping\" Drunken Deception card during the next draw phase.",
+  "AcceptDescription": "You who bear sin. For that sin, I'll hand my soul over to you.\nChug it down in one go.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_110",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_110_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 10,
+  "DrawSeriesID": "Gluttony",
+  "AcquireEffect": {
+    "UnlockDrinks": [
+      "DA_Drink_0110 (Beelzebourbon)"
+    ]
+  }
+}

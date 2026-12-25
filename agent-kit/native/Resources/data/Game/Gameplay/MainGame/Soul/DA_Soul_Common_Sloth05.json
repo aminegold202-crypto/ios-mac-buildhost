@@ -1,0 +1,24 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_SLOTH05",
+  "SoulName": "Slothful Soul Ⅴ",
+  "DescriptionMain": "If you desire my power...\nConfess the Sin of Sloth carved into your soul...",
+  "DescriptionSub": "During the next round, Hell's liquor \"Belphemead\" will be more likely to show up.",
+  "AcceptDescription": "You who worship sin. In deference to that sin, I shall entrust my soul to you.\nDrink it down in one breath, if you would...",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_060",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_060_Menu",
+  "RequiredCoin": 50,
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_SLOTH04"
+    ]
+  },
+  "NextRoundEffect": {
+    "SpecialDrinkRateBoosts": [
+      {
+        "Drink": "DA_Drink_0060 (Belphemead)",
+        "RateMultiplier": 2.0
+      }
+    ]
+  }
+}

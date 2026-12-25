@@ -1,0 +1,29 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_BLESSED01",
+  "SoulName": "Blessed Soul",
+  "DescriptionMain": "If you desire the power of blessing,\nkindly confess your repentance for the sins you have committed.",
+  "DescriptionSub": "For the next round only, your starting hand size will be increased by 1.\nAlso, the Drunken Deception cards' required intoxication will be decreased by 3.",
+  "AcceptDescription": "In honor of your repentance, I shall entrust my soul to you.\nKindly drink this blessing down in one breath.",
+  "IconFlipbook": "PF_GHOST_A",
+  "MenuIconFlipbook": "PF_GHOST_A_Menu",
+  "RequiredCoin": 50,
+  "NextRoundEffect": {
+    "RequiredAlcoholOffset": -3,
+    "DrawSkillItemCount": 1,
+    "DrawSkillItemCandidates": [
+      {
+        "SkillItem": "DA_SkillItemV2_0001 (Check)",
+        "Weight": 1
+      },
+      {
+        "SkillItem": "DA_SkillItemV2_0002 (Double-Fist)",
+        "Weight": 1
+      },
+      {
+        "SkillItem": "DA_SkillItemV2_0003 (Cool Off)",
+        "Weight": 1
+      }
+    ]
+  }
+}

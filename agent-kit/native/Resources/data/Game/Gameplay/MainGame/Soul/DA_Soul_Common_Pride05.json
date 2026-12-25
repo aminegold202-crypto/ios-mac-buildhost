@@ -1,0 +1,24 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_PRIDE05",
+  "SoulName": "Prideful Soul Ⅴ",
+  "DescriptionMain": "If you desire my power,\nconfess the Sin of Pride carved into your soul.",
+  "DescriptionSub": "During the next round, Hell's liquor \"Lucifabsinthe\" will be more likely to show up.",
+  "AcceptDescription": "You who worship vice. In deference to that sin, I entrust my soul to you.\nDrain it in a single breath.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_050",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_050_Menu",
+  "RequiredCoin": 50,
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_PRIDE04"
+    ]
+  },
+  "NextRoundEffect": {
+    "SpecialDrinkRateBoosts": [
+      {
+        "Drink": "DA_Drink_0050 (Lucifabsinthe)",
+        "RateMultiplier": 2.0
+      }
+    ]
+  }
+}

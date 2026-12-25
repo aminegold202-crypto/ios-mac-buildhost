@@ -1,0 +1,25 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_LUST05",
+  "SoulName": "Lustful Soul Ⅴ",
+  "DescriptionMain": "If you want my power, dear,\nconfess the Sin of Lust carved into your soul.",
+  "DescriptionSub": "During the next round, Hell's liquor \"Asmoretto\" will be more likely to show up.",
+  "AcceptDescription": "You who worship sin. For the sake of that sin, I'll give my soul over to you.\nNow drink it down in one breath, won't you?",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_070",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_070_Menu",
+  "RequiredCoin": 50,
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_LUST04"
+    ],
+    "RequiredTipID": "LustSoul"
+  },
+  "NextRoundEffect": {
+    "SpecialDrinkRateBoosts": [
+      {
+        "Drink": "DA_Drink_0070 (Asmoretto)",
+        "RateMultiplier": 2.0
+      }
+    ]
+  }
+}

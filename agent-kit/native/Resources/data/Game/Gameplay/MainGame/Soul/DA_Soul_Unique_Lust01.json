@@ -1,0 +1,22 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_LUST01",
+  "Category": 0,
+  "SoulName": "Lustful Soul Ⅰ",
+  "DescriptionMain": "If you want my power, dear,\nadmit the Sin of Lust and confess.",
+  "DescriptionSub": "Hell's liquor \"Asmoretto\" can now show up in Russian roulette.\nAfter you drink it, you will obtain the \"Pukey Kiss\" Drunken Deception card during the next draw phase.",
+  "AcceptDescription": "You who bear sin. For the sake of that sin, I'll give my soul over to you.\nNow drink it down in one breath, won't you?",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_070",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_070_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 5,
+  "DrawSeriesID": "Lust",
+  "AppearCondition": {
+    "RequiredTipID": "LustSoul"
+  },
+  "AcquireEffect": {
+    "UnlockDrinks": [
+      "DA_Drink_0070 (Asmoretto)"
+    ]
+  }
+}

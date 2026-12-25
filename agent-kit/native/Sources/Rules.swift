@@ -545,7 +545,8 @@ func restore_state(_ data: Data) {
     G.hand_limit = hand_limit_calc()
 }
 
-/// UDGDirector::Sync -> UDGProgress fields (level, totalXP, coins, gameLevel, round, difficulty, endings).
+/// UDGDirector::Sync -> UDGProgress fields (level, totalXP, coins, gameLevel, round, difficulty,
+/// souls, endings, memos tips).
 func sync_progress() {
     dgProgress.level = G.p_level
     dgProgress.totalXP = G.xp
@@ -553,9 +554,20 @@ func sync_progress() {
     dgProgress.gameLevel = G.level
     dgProgress.round = G.round
     dgProgress.difficulty = G.difficulty
-    var e: [Int] = []
-    for i in 0..<11 where (G.endings >> i) & 1 != 0 { e.append(i) }
-    dgProgress.endings = e
+    // P->Souls.Reset(); for I in 0..<SOUL_COUNT, G.soul_n[I] copies of soul_ids[I]
+    dgProgress.souls.removeAll()
+    for i in 0..<SOUL_COUNT where G.soul_n[i] > 0 {
+        for _ in 0..<G.soul_n[i] { dgProgress.souls.append(soul_ids[i]) }
+    }
+    // for I in 0..<11 if G.endings bit I: P->Endings.AddUnique(I)
+    for i in 0..<11 where (G.endings >> i) & 1 != 0 && !dgProgress.endings.contains(i) {
+        dgProgress.endings.append(i)
+    }
+    // for I in 0..<16 if G.memos bit I: P->Tips.AddUnique("SYS_MEMO_%03d" % (I * 10))
+    for i in 0..<16 where (G.memos >> i) & 1 != 0 {
+        let key = String(format: "SYS_MEMO_%03d", i * 10)
+        if !dgProgress.tips.contains(key) { dgProgress.tips.append(key) }
+    }
 }
 
 /// UDGDirector::SaveRun: Sync + Snap into Run/RunChallenge + save.

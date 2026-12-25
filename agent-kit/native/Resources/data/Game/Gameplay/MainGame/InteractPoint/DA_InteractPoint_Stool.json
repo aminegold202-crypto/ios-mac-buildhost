@@ -1,0 +1,5 @@
+{
+  "type": "BCS_InteractPointDataAsset",
+  "SpotID": "Stool",
+  "Script": "CS_Serach_ConfirmFinishSearch"
+}

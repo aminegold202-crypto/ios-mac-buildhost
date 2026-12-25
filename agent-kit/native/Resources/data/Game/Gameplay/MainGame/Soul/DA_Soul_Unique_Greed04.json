@@ -1,0 +1,25 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_GREED04",
+  "Category": 0,
+  "SoulName": "Greedy Soul Ⅳ",
+  "DescriptionMain": "If you desire Our power,\nconfess the Sin of Greed that can no longer be redeemed.",
+  "DescriptionSub": "The \"Demon's Blessing\" Drunken Deception card will be enhanced.\nIts Lv. MAX effect becomes available once your intoxication is high enough.",
+  "AcceptDescription": "You who make a faith of sin. In consideration of that sin, We shall entrust Our soul to you.\nDrain it in a single breath.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_090",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_090_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 15,
+  "DrawSeriesID": "Greed",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_GREED03"
+    ]
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0004 (Demon's Blessing)"
+    ],
+    "RankUpTo": 3
+  }
+}

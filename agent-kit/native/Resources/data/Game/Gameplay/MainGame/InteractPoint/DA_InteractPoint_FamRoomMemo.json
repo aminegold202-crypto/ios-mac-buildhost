@@ -1,0 +1,6 @@
+{
+  "type": "BCS_InteractPointDataAsset",
+  "bIsEnabled": 0,
+  "SpotID": "FamRoomMemo",
+  "Script": "CS_Search_FamRoomMemo"
+}

@@ -1,0 +1,6 @@
+{
+  "type": "BCS_EventScriptDataAsset",
+  "Commands": [
+    "BP_EventScriptCommand_PlayCameraOffsetAnimation_C_0"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_ICE03",
+  "Category": 0,
+  "SoulName": "Cursed Soul Ⅲ",
+  "DescriptionMain": "Heehee... If you wish to live, even at the cost of denying yourself,\nadmit the Sin of Existing and confess...",
+  "DescriptionSub": "Your max intoxication will be increased by 12.\nYou can use \"Change\" one additional time per turn at no cost.",
+  "AcceptDescription": "Foolish soul, denying your own self.\nLet my soul swallow you whole...",
+  "IconFlipbook": "PF_GHOST_A_02_PassiveSpecial",
+  "MenuIconFlipbook": "PF_GHOST_A_02_PassiveSpecial_Menu",
+  "RequiredCoin": 10,
+  "AppearOn": "Lose",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_ICE02"
+    ]
+  },
+  "bGuaranteedWhenAvailable": true,
+  "FixedSpotCandidates": [
+    "ToiletMirror"
+  ],
+  "PassiveEffect": {
+    "AlcoholMaxBonus": 12,
+    "FreeChangeCountBonus": 1
+  }
+}

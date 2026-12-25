@@ -1,0 +1,10 @@
+{
+  "type": "BCS_FamAnimationDataAsset",
+  "FamAnimationData": {
+    "_type": "BCS_FamAnimationData_Flipbook",
+    "FlipbookFront": "PF_FAM_STANDBY_A_TYPEC_02_FRONT",
+    "FlipbookBack": "PF_FAM_STANDBY_A_TYPEC_02_BACK",
+    "bLooping": true,
+    "bKeepLoaded": true
+  }
+}

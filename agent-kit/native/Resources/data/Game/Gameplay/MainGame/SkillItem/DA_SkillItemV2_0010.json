@@ -1,0 +1,61 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 10,
+  "ItemName": "Resetting Shot",
+  "Icon": "T_CARD_I_01_Resetshot_100_LEVEL1",
+  "DescriptionImage": "T_BOTTLE_I_01_Leviavit_100",
+  "RequiredAlcohol": 2,
+  "RankRequiredAlcohol": [
+    2,
+    14,
+    26,
+    38
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Resetshot_100_LEVEL1",
+        "T_CARD_I_01_Resetshot_100_LEVEL2",
+        "T_CARD_I_01_Resetshot_100_LEVEL3",
+        "T_CARD_I_01_Resetshot_100_LEVEL4"
+      ],
+      "SkillName": "Resetting Shot",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_ChangeOtherCardRandom_C_1"
+          ],
+          "SkillDescriptionMain": "Drunken Deception cards in your hand will turn into random ones from the current card pool."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_ChangeOtherCardRandom_C_2",
+            "BP_SkillEffect_AddDrawCard_C_4"
+          ],
+          "SkillDescriptionMain": "Drunken Deception cards in your hand will turn into random ones from the current card pool.\n25% chance to also gain a Check."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_ChangeOtherCardRandom_C_3",
+            "BP_SkillEffect_AddDrawCard_C_2"
+          ],
+          "SkillDescriptionMain": "Drunken Deception cards in your hand will turn into random ones from the current card pool.\n50% chance to also gain a Check."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_ChangeOtherCardRandom_C_0",
+            "BP_SkillEffect_AddDrawCard_C_6"
+          ],
+          "SkillDescriptionMain": "Drunken Deception cards in your hand will turn into random ones from the current card pool.\nAlso gain a Check."
+        }
+      },
+      "SkillVideo": "T_PLAYER_RESETSHOT_A",
+      "SkillScript": "CS_Trick_ResetShot",
+      "ReactionScript": "CS_Trick_ResetShot_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

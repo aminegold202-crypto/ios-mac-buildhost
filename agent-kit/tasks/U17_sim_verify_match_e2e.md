@@ -54,3 +54,13 @@ exact changes (file:line) + re-verification. Do not paper over failures or fabri
 U9–U12/U14/U13 changes are recent — this is the fresh full match pass after them. Historical
 shots: `u11b_*`, `u11c_*`, `u11e_res.png`, `u12*` in `/var/jb/tmp/goddess/`; old scripts named
 `v12matchtest.sh` / `m8i.png`. Save the report incrementally.
+
+
+## Windows RDP execution note (2026-12-25)
+Windows RDP hosts have no Xcode/simulator. On Windows, perform a static E2E audit of the match
+flow (`Sources/Flow.swift`, `MatchUI.swift`, `MatchCards.swift`, `Rules.swift`, `MatchFlowUI.swift`,
+WB assets), fix concrete source bugs with minimal edits if found, and write a precise Mac
+end-to-end verification script/checklist (commands, debug hooks, expected log lines/screens)
+into the report. Clearly mark every simulator/screenshot step as **PENDING MAC** — never
+fabricate simulator output or screenshots. The main agent runs the actual Mac simulator
+verification before unit acceptance.

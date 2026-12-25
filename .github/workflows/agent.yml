@@ -9,14 +9,14 @@ on:
         default: "you agent 7 do task"
         type: string
       agent:
-        description: "Optional agent number 1-7 (overrides the number in message)"
+        description: "Optional agent number 1-8 (overrides the number in message)"
         required: false
         default: ""
         type: string
       model:
         description: "OpenCode model id (optional; free fallback models are tried automatically)"
         required: false
-        default: "deepseek-v4.1-flash-free#max"
+        default: "deepseek-v4.1-flash-free#high"
         type: string
 
 permissions:
@@ -145,7 +145,7 @@ jobs:
           DG_RESUMED: ${{ steps.prep.outputs.restored }}
         run: |
           set -euo pipefail
-          MODEL="${INPUT_MODEL:-deepseek-v4.1-flash-free#max}"
+          MODEL="${INPUT_MODEL:-deepseek-v4.1-flash-free#high}"
           echo "Agent: $AGENT_TITLE"
           echo "Workspace: $AGENT_DIR"
           python3 agent-kit/action_runner.py run \

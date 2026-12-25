@@ -1,0 +1,24 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_GREED05",
+  "SoulName": "Greedy Soul Ⅴ",
+  "DescriptionMain": "If you desire Our power,\nconfess the Sin of Greed carved into your soul.",
+  "DescriptionSub": "During the next round, Hell's liquor \"Mammotreau\" will be more likely to show up.",
+  "AcceptDescription": "You who worship sin. In consideration of that sin, We shall entrust Our soul to you.\nDrain it in a single breath.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_090",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_090_Menu",
+  "RequiredCoin": 50,
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_GREED04"
+    ]
+  },
+  "NextRoundEffect": {
+    "SpecialDrinkRateBoosts": [
+      {
+        "Drink": "DA_Drink_0090 (Mammotreau)",
+        "RateMultiplier": 2.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "type": "BCS_InteractPointDataAsset",
+  "SpotID": "KeyItemSpot00",
+  "Script": "CS_Search_KeyItem_Silver"
+}

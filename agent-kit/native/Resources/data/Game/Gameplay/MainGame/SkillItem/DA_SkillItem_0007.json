@@ -1,0 +1,32 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsEnabled": 0,
+  "bIsSpecial": true,
+  "SkillItemID": 7,
+  "ItemName": "金の鍵",
+  "Icon": "GUI_Item_KEY_GOLD_KARI",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [],
+      "SkillName": "幸運の扉を開く",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {},
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    },
+    "Immediately": {
+      "Icons": [],
+      "SkillName": "",
+      "SkillType": 0,
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {},
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

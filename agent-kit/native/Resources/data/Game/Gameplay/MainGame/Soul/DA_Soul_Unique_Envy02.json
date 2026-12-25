@@ -1,0 +1,25 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_ENVY02",
+  "Category": 0,
+  "SoulName": "Envious Soul Ⅱ",
+  "DescriptionMain": "If you want my power,\nplease nurture the Sin of Envy and confess.",
+  "DescriptionSub": "The \"Resetting Shot\" Drunken Deception card will be enhanced.\nIts Lv. 2 effect becomes available once your intoxication is high enough.",
+  "AcceptDescription": "You who pile sin upon sin. For the sake of that sin, I'll entrust my soul to you.\nPlease, drink it down in one breath.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_100",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_100_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 5,
+  "DrawSeriesID": "Envy",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_ENVY01"
+    ]
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0010 (Resetting Shot)"
+    ],
+    "RankUpTo": 1
+  }
+}

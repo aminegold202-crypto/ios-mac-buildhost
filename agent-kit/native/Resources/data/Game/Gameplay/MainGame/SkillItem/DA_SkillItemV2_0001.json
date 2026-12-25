@@ -1,0 +1,60 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "SkillItemID": 1,
+  "ItemName": "Check",
+  "Icon": "T_CARD_I_00_Check_010_LEVEL1",
+  "DescriptionImage": "T_GLASS_A_TYPEA_SELECT_0008",
+  "DescriptionImageScale": 0.68,
+  "RandomDrawRate": 70,
+  "RequiredAlcohol": 1,
+  "RankRequiredAlcohol": [
+    1,
+    13,
+    25,
+    37
+  ],
+  "bRequiresUnopenedGlass": true,
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_00_Check_010_LEVEL1",
+        "T_CARD_I_00_Check_010_LEVEL2",
+        "T_CARD_I_00_Check_010_LEVEL3",
+        "T_CARD_I_00_Check_010_LEVEL4"
+      ],
+      "SkillName": "Check",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_CheckGlassAlcohol_C_1"
+          ],
+          "SkillDescriptionMain": "Light a fire to check the contents of a glass."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_CheckGlassAlcohol_C_2"
+          ],
+          "SkillDescriptionMain": "Light a fire to check the contents of a glass.\n30% chance to check another random glass."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_CheckGlassAlcohol_C_3"
+          ],
+          "SkillDescriptionMain": "Light a fire to check the contents of a glass.\n60% chance to check another random glass."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_CheckGlassAlcohol_C_0"
+          ],
+          "SkillDescriptionMain": "Light a fire to check the contents of a glass.\n90% chance to check another random glass."
+        }
+      },
+      "SkillVideo": "T_PLAYER_LIGHTER_A_",
+      "SkillScript": "CS_Trick_Check",
+      "ReactionScript": "CS_Trick_Check_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

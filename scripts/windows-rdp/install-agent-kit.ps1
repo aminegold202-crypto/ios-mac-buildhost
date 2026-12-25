@@ -1,7 +1,8 @@
 param(
   [string]$KitDir = "",
   [string]$Repo = "aminegold202-crypto/ios-mac-buildhost",
-  [string]$Ref = "main"
+  [string]$Ref = "main",
+  [string]$RdpUser = "RDP"
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,6 +13,17 @@ $kitDest = "C:\agent-kit"
 $programDataDir = "C:\ProgramData\opencode"
 $toolsDir = "C:\runner-tools"
 $loginScriptPath = Join-Path $toolsDir "rdp-agent-login.ps1"
+
+function Resolve-RdpProfileDir {
+  param([string]$UserName)
+  try {
+    $u = Get-LocalUser -Name $UserName -ErrorAction Stop
+    $sid = $u.SID.Value
+    $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $sid } | Select-Object -First 1
+    if ($p -and $p.LocalPath) { return [string]$p.LocalPath }
+  } catch {}
+  return (Join-Path "C:\Users" $UserName)
+}
 
 function Copy-TreeMirror {
   param([string]$Source, [string]$Destination)
@@ -77,7 +89,7 @@ function Update-OpenCodeConfig {
     $list += $target
     Set-Prop $doc 'instructions' $list
   }
-  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free'
+  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#high'
   Set-Prop $doc 'default_agent' 'build'
   $permissionRules = @(
     [pscustomobject]@{ action = "*"; resource = "*"; effect = "allow" },
@@ -107,7 +119,7 @@ function Update-OpenCodeConfig {
       $agentObj = New-Object psobject
       Set-Prop $agents $agentName $agentObj
     }
-    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#max'
+    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#high'
   }
   $json = $doc | ConvertTo-Json -Depth 100
   [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -146,6 +158,25 @@ if (-not (Test-Path -LiteralPath $kitDest)) {
   # robocopy mirror avoids failing when the kit directory is in use (e.g. OpenCode cwd).
   Copy-TreeMirror -Source $sourceKit -Destination $kitDest
 }
+
+# Stage the source snapshot at the workspace root (C:\agent-kit\Sources + Resources/text|wb|data)
+# so agents can work with the same relative paths as the Mac full workspace.
+$nativeDir = Join-Path $kitDest "native"
+if (Test-Path -LiteralPath $nativeDir) {
+  if (Test-Path -LiteralPath (Join-Path $nativeDir "Sources")) {
+    Copy-TreeMirror -Source (Join-Path $nativeDir "Sources") -Destination (Join-Path $kitDest "Sources")
+  }
+  foreach ($nf in @("Info.plist", "build.sh", "package.sh", "build_layout.py")) {
+    $srcFile = Join-Path $nativeDir $nf
+    if (Test-Path -LiteralPath $srcFile) { Copy-Item -LiteralPath $srcFile -Destination (Join-Path $kitDest $nf) -Force }
+  }
+  foreach ($sub in @("text", "wb", "data")) {
+    $srcRes = Join-Path $nativeDir "Resources\$sub"
+    if (Test-Path -LiteralPath $srcRes) {
+      Copy-TreeMirror -Source $srcRes -Destination (Join-Path $kitDest "Resources\$sub")
+    }
+  }
+}
 try { & icacls.exe $kitDest /grant "*S-1-5-11:(OI)(CI)M" /T /Q | Out-Null } catch {}
 
 New-Item -ItemType Directory -Force -Path $programDataDir, $toolsDir | Out-Null
@@ -170,10 +201,17 @@ Update-OpenCodeConfig -ConfigPath (Join-Path $programDataDir "opencode.json") -I
 Update-OpenCodeConfig -ConfigPath (Join-Path $env:USERPROFILE ".config\opencode\opencode.json") -InstructionFile (Join-Path $programDataDir "AGENTS.md")
 Update-OpenCodeCliConfig -ConfigPath (Join-Path $programDataDir "cli.json")
 Update-OpenCodeCliConfig -ConfigPath (Join-Path $env:USERPROFILE ".config\opencode\cli.json")
-if (Test-Path -LiteralPath "C:\Users\RDP") {
-  Update-OpenCodeConfig -ConfigPath "C:\Users\RDP\.config\opencode\opencode.json" -InstructionFile (Join-Path $programDataDir "AGENTS.md")
-  Update-OpenCodeCliConfig -ConfigPath "C:\Users\RDP\.config\opencode\cli.json"
+
+$rdpHome = Resolve-RdpProfileDir -UserName $RdpUser
+$rdpCfgDir = Join-Path $rdpHome ".config\opencode"
+New-Item -ItemType Directory -Force -Path $rdpCfgDir | Out-Null
+$rdpCfgPath = Join-Path $rdpCfgDir "opencode.json"
+if (-not (Test-Path -LiteralPath $rdpCfgPath)) {
+  # Seed from ProgramData so the RDP user inherits the REA MCP config written by configure-rea.ps1.
+  Copy-Item -LiteralPath (Join-Path $programDataDir "opencode.json") -Destination $rdpCfgPath -Force
 }
+Update-OpenCodeConfig -ConfigPath $rdpCfgPath -InstructionFile (Join-Path $programDataDir "AGENTS.md")
+Update-OpenCodeCliConfig -ConfigPath (Join-Path $rdpCfgDir "cli.json")
 
 $loginScript = @'
 $ErrorActionPreference = "SilentlyContinue"
@@ -203,19 +241,6 @@ if (Test-Path (Join-Path $programDataDir "skills")) {
 if (Test-Path (Join-Path $programDataDir "files")) {
   & robocopy.exe (Join-Path $programDataDir "files") $userFilesDir /E /XC /XN /XO /NFL /NDL /NJH /NJS /NP | Out-Null
 }
-try {
-  $desktop = [Environment]::GetFolderPath("Desktop")
-  if ($desktop -and (Test-Path $desktop)) {
-    $ws = New-Object -ComObject WScript.Shell
-    $lnkPath = Join-Path $desktop "OpenCode Agent.lnk"
-    $lnk = $ws.CreateShortcut($lnkPath)
-    $lnk.TargetPath = "$env:SystemRoot\System32\cmd.exe"
-    $lnk.Arguments = '/k "cd /d C:\agent-kit && opencode --auto"'
-    $lnk.WorkingDirectory = "C:\agent-kit"
-    $lnk.Description = "OpenCode agent with Drunken Goddess project kit"
-    $lnk.Save()
-  }
-} catch {}
 '@
 Set-Content -LiteralPath $loginScriptPath -Value $loginScript -Encoding ASCII
 
@@ -242,7 +267,8 @@ if (Test-Path (Join-Path $programDataDir "files\memory\ACTIVE_TASK.md")) {
 } else {
   Write-Host "WARNING: memory files missing under C:\ProgramData\opencode\files"
 }
-$userAgents = Join-Path $env:USERPROFILE ".config\opencode\AGENTS.md"
-$userMemory = Join-Path $env:USERPROFILE ".local\share\opencode\files\memory\ACTIVE_TASK.md"
-if (Test-Path $userAgents) { Write-Host "User global instructions: $userAgents" } else { Write-Host "WARNING: user AGENTS.md missing at $userAgents" }
-if (Test-Path $userMemory) { Write-Host "User memory: $userMemory" } else { Write-Host "WARNING: user memory missing at $userMemory" }
+$userAgents = Join-Path $rdpCfgDir "AGENTS.md"
+$userMemory = Join-Path $rdpHome ".local\share\opencode\files\memory\ACTIVE_TASK.md"
+Write-Host "RDP profile configs: $rdpCfgDir (user=$RdpUser, profile=$rdpHome)"
+if (Test-Path $userAgents) { Write-Host "User global instructions: $userAgents" } else { Write-Host "NOTE: RDP AGENTS.md will be copied by setup-agent-automation.ps1" }
+if (Test-Path $userMemory) { Write-Host "User memory: $userMemory" } else { Write-Host "NOTE: RDP memory files will be copied by setup-agent-automation.ps1" }

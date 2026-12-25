@@ -1,0 +1,28 @@
+{
+  "type": "BCS_NegaPulseDataAsset",
+  "MinAlcohol": 5,
+  "TriggerAnchor": "PlayerDrinkStart",
+  "StartTimeFromPlayerDrink": 0.711,
+  "Material": "M_PP_NegaPulse",
+  "LightColor": {
+    "R": 0.675676,
+    "G": 0.620891,
+    "B": 0.641435,
+    "A": 1.0
+  },
+  "Contrast": 0.677,
+  "Nega": {
+    "InTime": 0.435,
+    "HoldTime": 0.07,
+    "OutTime": 0.835,
+    "InEase": "SinusoidalIn",
+    "InExponent": 1.552,
+    "OutEase": "SinusoidalIn"
+  },
+  "NormalNegaScale": 0.3,
+  "ColorShift": {
+    "InTime": 0.26
+  },
+  "BeatSound": "DrinkingReaction",
+  "BeatSoundVolume": 0.6
+}

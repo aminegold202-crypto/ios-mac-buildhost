@@ -34,3 +34,13 @@ Close out the v1.2 update:
 - Ledger/status updated with disclosures;
 - `set-progress.sh status` audited and consistent (task4 % == accepted units);
 - single canonical IPA exists and is the validated build.
+
+
+## Windows RDP pre-audit mode (2026-12-25)
+Agent-5 runs on a Windows RDP host without access to phone `/var/jb` files or task-progress
+scripts. In this mode produce `U20_FINAL_AUDIT.md` as a **pre-audit**: verify the unit evidence
+present in the workspace/context (reports, `context/v12-unit-plan.md`, `evidence-ledger.md`,
+release notes), list what is accepted vs pending/disclosed, check the source/report consistency,
+and prepare the final delivery summary skeleton. Do **not** edit task-progress files, memory on
+phone, or run `set-progress.sh`; the main agent owns the final U20 audit, ledger/status updates,
+`set-progress.sh done`, and final IPA delivery check.

@@ -1,0 +1,25 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_WRATH04",
+  "Category": 0,
+  "SoulName": "Wrathful Soul Ⅳ",
+  "DescriptionMain": "You want my power?\nThen confess the Sin of Wrath that can no longer be redeemed.",
+  "DescriptionSub": "The \"Breakthrough\" Drunken Deception card will be enhanced.\nIts Lv. MAX effect becomes available once your intoxication is high enough.",
+  "AcceptDescription": "You who make a faith of sin. For that sin, I'll hand my soul over to you.\nDrink it down in one go.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_080",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_080_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 20,
+  "DrawSeriesID": "Wrath",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_WRATH03"
+    ]
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0006 (Breakthrough)"
+    ],
+    "RankUpTo": 3
+  }
+}

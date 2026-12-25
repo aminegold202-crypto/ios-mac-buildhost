@@ -1,0 +1,42 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Rule",
+  "SkillItemID": 2,
+  "ItemName": "Triple",
+  "Icon": "RuleIcon_02",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "RuleIcon_02",
+        "RuleIcon_02",
+        "RuleIcon_02"
+      ],
+      "SkillName": "Triple",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_MultiplyGlassAlcohol",
+              "EventMagnitude": 3.0
+            },
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_1",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_MultiplyCostCoin",
+              "EventMagnitude": 3.0
+            }
+          ],
+          "SkillDescriptionMain": "Coins earned and spent are tripled. The ABV of every drink is tripled.\nFemme's Deception will trigger next turn."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Card",
+  "SkillItemID": 15,
+  "ItemName": "Hangover",
+  "Icon": "T_Bowl01_C",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_Bowl01_C",
+        "T_Bowl01_C",
+        "T_Bowl01_C"
+      ],
+      "SkillName": "Hangover",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "GA_FamSkillEffect_Hangover_C"
+            }
+          ],
+          "SkillDescriptionMain": "A random card in your hand will turn into a \"Bad Buzz.\"\n\"Bad Buzz\" increases intoxication gain."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

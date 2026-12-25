@@ -1,0 +1,32 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_SPECIAL_SILVER01",
+  "Category": "Special",
+  "SoulName": "Silver Soul",
+  "DescriptionMain": "I am a part of you. A fragment of a sin you forgot.\nIf you have the courage to swallow me, I shall grant you the Key.",
+  "DescriptionSub": "Your max hand size will be increased by 1.\nYou will be able to bring forth a special key.",
+  "AcceptDescription": "Repent, for the kingdom of heaven is at hand.",
+  "ChoiceAcceptText": "Swallow",
+  "ChoiceRejectText": "Don't swallow",
+  "IconFlipbook": "PF_GHOST_A_00_SilverKey",
+  "MenuIconFlipbook": "PF_GHOST_A_00_SilverKey_Menu",
+  "AppearCondition": {
+    "AllowedGameLevels": [
+      1
+    ],
+    "RequiredLevelWinCount": 3
+  },
+  "bGuaranteedWhenAvailable": true,
+  "FixedSpotCandidates": [
+    "WallMirror"
+  ],
+  "AcquireEffect": {
+    "GrantKeyItems": [
+      "DA_KeyItem_Silver (Silver Key)"
+    ]
+  },
+  "AcquireScript": "CS_Search_GetKey_Silver",
+  "PassiveEffect": {
+    "HandLimitBonus": 1
+  }
+}

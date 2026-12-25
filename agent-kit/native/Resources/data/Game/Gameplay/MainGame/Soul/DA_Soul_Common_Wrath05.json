@@ -1,0 +1,24 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_WRATH05",
+  "SoulName": "Wrathful Soul Ⅴ",
+  "DescriptionMain": "You want my power?\nThen confess the Sin of Wrath carved into your soul.",
+  "DescriptionSub": "During the next round, Hell's liquor \"Satavodka\" will be more likely to show up.",
+  "AcceptDescription": "You who worship sin. For that sin, I'll hand my soul over to you.\nDrink it down in one go.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_080",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_080_Menu",
+  "RequiredCoin": 50,
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_WRATH04"
+    ]
+  },
+  "NextRoundEffect": {
+    "SpecialDrinkRateBoosts": [
+      {
+        "Drink": "DA_Drink_0080 (Satavodka)",
+        "RateMultiplier": 2.0
+      }
+    ]
+  }
+}

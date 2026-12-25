@@ -1,0 +1,36 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "RequiredUnlockedSpecialDrinkCount": 2,
+  "CutInCategory": "Card",
+  "SkillItemID": 7,
+  "ItemName": "Chaos Trick",
+  "Icon": "T_Bowl01_C",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_Bowl01_C",
+        "T_Bowl01_C",
+        "T_Bowl01_C"
+      ],
+      "SkillName": "Chaos Trick",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_ChangeAllTricksRandom"
+            }
+          ],
+          "SkillDescriptionMain": "Every Drunken Deception card in your hand turns into a random one.\n(\"Demon's Liver\" and \"Bad Buzz\" are excluded.)"
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

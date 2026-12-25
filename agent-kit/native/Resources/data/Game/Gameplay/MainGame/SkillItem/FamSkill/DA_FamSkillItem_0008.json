@@ -1,0 +1,35 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Bottle",
+  "SkillItemID": 8,
+  "ItemName": "Sudden Death",
+  "Icon": "RuleIcon_08",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "RuleIcon_08",
+        "RuleIcon_08",
+        "RuleIcon_08"
+      ],
+      "SkillName": "Sudden Death",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "GA_FamSkillEffect_SuddenDeath_C"
+            }
+          ],
+          "SkillDescriptionMain": "Bottle options will be limited to those with ABV 5 or higher."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

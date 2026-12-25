@@ -1,0 +1,11 @@
+{
+  "type": "BCS_FamAnimationDataAsset",
+  "FamAnimationData": {
+    "_type": "BCS_FamAnimationData_Flipbook",
+    "FlipbookFront": "PF_FAM_WIN_A_TYPEA_FRONT",
+    "FlipbookBack": "PF_FAM_WIN_A_TYPEA_BACK",
+    "bLooping": 0,
+    "bKeepLoaded": 0
+  },
+  "Script": "CS_FamAnim_Win_00"
+}

@@ -1,0 +1,25 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_GLUTTONY04",
+  "Category": 0,
+  "SoulName": "Gluttonous Soul Ⅳ",
+  "DescriptionMain": "Want my power, pal?\nThen confess the Sin of Gluttony that can no longer be redeemed.",
+  "DescriptionSub": "The \"Doping\" Drunken Deception card will be enhanced.\nIts Lv. MAX effect becomes available once your intoxication is high enough.",
+  "AcceptDescription": "You who make a faith of sin. For that sin, I'll hand my soul over to you.\nChug it down in one go.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_110",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_110_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 10,
+  "DrawSeriesID": "Gluttony",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_GLUTTONY03"
+    ]
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0007 (Doping)"
+    ],
+    "RankUpTo": 3
+  }
+}

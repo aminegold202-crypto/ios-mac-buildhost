@@ -1,0 +1,39 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "RequiredUnlockedDrinks": [
+    "DA_Drink_0120 (Astaquila)"
+  ],
+  "RequiredFamAlcoholPercent": 50,
+  "CutInCategory": "Bottle",
+  "SkillItemID": 6,
+  "ItemName": "Astaquila",
+  "Icon": "RuleIcon_06",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "RuleIcon_06",
+        "RuleIcon_06",
+        "RuleIcon_06"
+      ],
+      "SkillName": "Astaquila",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "GA_FamSkillEffect_Astakila_C"
+            }
+          ],
+          "SkillDescriptionMain": "Femme's intoxication is halved, and \"Astaquila\" will be added to the bottle options.\nIts default ABV equals Femme's (now halved) intoxication."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

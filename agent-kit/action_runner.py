@@ -44,12 +44,15 @@ AGENTS = {
     7: dict(dir="a20", prompt="agent7.md", task="U20_final_audit_delivery.md",
             report="U20_FINAL_AUDIT.md", unit="U20", full=True,
             title="iPhone port A20 (Agent 7 - U20 final audit)"),
+    8: dict(dir="a15", prompt="agent8.md", task="U15_version_text_verify.md",
+            report="U15_VERSION_TEXT_VERIFY.md", unit="U15",
+            title="iPhone port A15 (Agent 8 - U15 version text verify)"),
 }
 
-UNIT_TO_AGENT = {"13": 1, "14": 2, "16": 3, "17": 4, "18": 5, "19": 6, "20": 7}
+UNIT_TO_AGENT = {"13": 1, "14": 2, "15": 8, "16": 3, "17": 4, "18": 5, "19": 6, "20": 7}
 
-FALLBACK_MODELS = ["flint-v1.1-free", "iceman-free", "nemotron-3.5-lightning-free",
-                   "deepseek-v4.1-flash-free"]
+FALLBACK_MODELS = ["flint-v1.1-free#high", "iceman-free#high", "nemotron-3.5-lightning-free#high",
+                   "deepseek-v4.1-flash-free#high"]
 
 
 def log(msg):
@@ -57,21 +60,21 @@ def log(msg):
 
 
 def resolve_agent(message, agent_input):
-    """Return agent number 1..7 from the dispatch inputs, or None."""
+    """Return agent number 1..8 from the dispatch inputs, or None."""
     ai = (agent_input or "").strip()
     if ai:
-        m = re.search(r"([1-7])", ai)
+        m = re.search(r"([1-8])", ai)
         if m:
             return int(m.group(1))
     msg = (message or "").strip()
-    for pat in (r"agent\s*#?\s*([1-7])\b",
-                r"\bU(13|14|16|17|18|19|20)\b",
-                r"\bunit\s*(13|14|16|17|18|19|20)\b"):
+    for pat in (r"agent\s*#?\s*([1-8])\b",
+                r"\bU(13|14|15|16|17|18|19|20)\b",
+                r"\bunit\s*(13|14|15|16|17|18|19|20)\b"):
         m = re.search(pat, msg, re.I)
         if m:
             v = m.group(1)
             return int(v) if len(v) == 1 else UNIT_TO_AGENT[v]
-    m = re.search(r"\b([1-7])\b", msg)
+    m = re.search(r"\b([1-8])\b", msg)
     if m:
         return int(m.group(1))
     return None
@@ -264,7 +267,7 @@ def cmd_run(args):
     work = Path(args.workspace).resolve()
     report = args.report
     title = args.title
-    primary = (args.model or "deepseek-v4.1-flash-free#max").strip()
+    primary = (args.model or "deepseek-v4.1-flash-free#high").strip()
     if "/" in primary:
         primary = primary.split("/", 1)[1]
     if not re.fullmatch(r"[A-Za-z0-9._#-]+", primary):
@@ -463,7 +466,7 @@ def main():
     r.add_argument("--workspace", required=True)
     r.add_argument("--title", required=True)
     r.add_argument("--report", required=True)
-    r.add_argument("--model", default="deepseek-v4.1-flash-free#max")
+    r.add_argument("--model", default="deepseek-v4.1-flash-free#high")
     args = ap.parse_args()
     if args.cmd == "prepare":
         return cmd_prepare(args)

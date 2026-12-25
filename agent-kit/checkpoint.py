@@ -39,9 +39,26 @@ def _log(msg):
 
 
 def temp_root():
-    root = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "dg-checkpoints"
+    base = (os.environ.get("DG_CHECKPOINT_STATE_DIR")
+            or os.environ.get("RUNNER_TEMP")
+            or tempfile.gettempdir())
+    root = Path(base) / "dg-checkpoints"
     root.mkdir(parents=True, exist_ok=True)
     return root
+
+
+def _opencode_db_path():
+    override = os.environ.get("DG_OPENCODE_DB", "").strip()
+    if override:
+        return Path(override)
+    return Path.home() / ".local/share/opencode/opencode.db"
+
+
+def _downloads_dir():
+    override = os.environ.get("DG_DOWNLOADS_DIR", "").strip()
+    if override:
+        return Path(override)
+    return Path.home() / "Downloads"
 
 
 def _baseline_path(agent):
@@ -97,7 +114,7 @@ def _iter_tree(root, prefix):
 
 def _iter_current(work):
     yield from _iter_tree(work, "workspace/")
-    yield from _iter_tree(Path.home() / "Downloads", "home/Downloads/")
+    yield from _iter_tree(_downloads_dir(), "home/Downloads/")
 
 
 def _safe_rel(rel):
@@ -106,19 +123,18 @@ def _safe_rel(rel):
 
 
 def _key_to_path(key, work, home=None):
-    home = Path(home) if home else Path.home()
     if key.startswith("workspace/"):
         rel = key[len("workspace/"):]
         if not _safe_rel(rel):
             raise ValueError(f"unsafe checkpoint path: {key!r}")
         return Path(work) / rel
-    if key.startswith("home/"):
-        rel = key[len("home/"):]
+    if key.startswith("home/Downloads/"):
+        rel = key[len("home/Downloads/"):]
         if not _safe_rel(rel):
             raise ValueError(f"unsafe checkpoint path: {key!r}")
-        return home / rel
+        return _downloads_dir() / rel
     if key == STATE_KEY:
-        return home / ".local/share/opencode/opencode.db"
+        return _opencode_db_path()
     raise ValueError(f"unknown checkpoint key: {key!r}")
 
 
@@ -142,7 +158,7 @@ def prepare_baseline(work, agent):
 
 
 def _backup_state_db(temp_dir):
-    src = Path.home() / ".local/share/opencode/opencode.db"
+    src = _opencode_db_path()
     if not src.is_file():
         return None
     dst = Path(temp_dir) / f"opencode-{os.getpid()}-{int(time.time() * 1000)}.db"
@@ -714,7 +730,7 @@ def restore_latest(work, agent, repo, token):
                         pass
 
             if state_tmp and state_tmp.is_file():
-                db_dest = Path.home() / ".local/share/opencode/opencode.db"
+                db_dest = _opencode_db_path()
                 db_dest.parent.mkdir(parents=True, exist_ok=True)
                 for suffix in ("-wal", "-shm"):
                     try:
@@ -758,3 +774,43 @@ def make_checkpointer(work, agent, unit):
         interval = 120
     store = GitHubReleaseStore(repo, token)
     return Checkpointer(work, agent, unit, store, interval=interval)
+
+
+# ---------------------------------------------------------------------------
+# CLI (used by the Windows agent watchdog and the Windows workflow)
+# ---------------------------------------------------------------------------
+def _cli():
+    import argparse
+    ap = argparse.ArgumentParser(description="Drunken Goddess agent checkpoint helper")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("baseline", "restore", "save"):
+        p = sub.add_parser(name)
+        p.add_argument("--work", required=True)
+        p.add_argument("--agent", required=True)
+        if name == "save":
+            p.add_argument("--unit", default="")
+            p.add_argument("--final", action="store_true")
+    args = ap.parse_args()
+    if args.cmd == "baseline":
+        entries = prepare_baseline(args.work, args.agent)
+        print(json.dumps({"ok": True, "agent": args.agent, "files": len(entries)}, sort_keys=True))
+        return 0
+    if args.cmd == "restore":
+        result = restore_latest_quiet(args.work, args.agent)
+        print(json.dumps({"ok": bool(result.get("restored")), **result}, sort_keys=True))
+        return 0
+    repo = os.environ.get("DG_REPO", "").strip()
+    token = os.environ.get("DG_CHECKPOINT_TOKEN", "").strip()
+    if not repo or not token:
+        print(json.dumps({"ok": False, "error": "missing DG_REPO/DG_CHECKPOINT_TOKEN"}))
+        return 2
+    store = GitHubReleaseStore(repo, token)
+    checkpointer = Checkpointer(args.work, args.agent, args.unit, store, interval=60)
+    changed = checkpointer.checkpoint_once()
+    print(json.dumps({"ok": True, "agent": args.agent, "unit": args.unit,
+                      "changed": bool(changed), "final": bool(args.final)}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())

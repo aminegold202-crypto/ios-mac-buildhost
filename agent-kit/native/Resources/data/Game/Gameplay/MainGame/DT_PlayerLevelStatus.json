@@ -1,0 +1,203 @@
+{
+  "type": "DataTable",
+  "1": {
+    "XPToThisLevel": 0,
+    "XPToThisLevelHard": 0,
+    "AlcoholMax": 15,
+    "TrickCount": 0,
+    "HandLimit": 2,
+    "LP": 0,
+    "SoulCapacity": 3,
+    "SoulVariety": 7
+  },
+  "2": {
+    "XPToThisLevel": 30,
+    "XPToThisLevelHard": 33,
+    "AlcoholMax": 16,
+    "TrickCount": 0,
+    "HandLimit": 3,
+    "LP": 0,
+    "SoulCapacity": 3,
+    "SoulVariety": 7
+  },
+  "3": {
+    "XPToThisLevel": 33,
+    "XPToThisLevelHard": 38,
+    "AlcoholMax": 17,
+    "TrickCount": 0,
+    "HandLimit": 3,
+    "LP": 1,
+    "SoulCapacity": 3,
+    "SoulVariety": 7
+  },
+  "4": {
+    "XPToThisLevel": 37,
+    "XPToThisLevelHard": 44,
+    "AlcoholMax": 18,
+    "TrickCount": 0,
+    "HandLimit": 3,
+    "LP": 1,
+    "SoulCapacity": 3,
+    "SoulVariety": 7
+  },
+  "5": {
+    "XPToThisLevel": 41,
+    "XPToThisLevelHard": 50,
+    "AlcoholMax": 19,
+    "TrickCount": 0,
+    "HandLimit": 3,
+    "LP": 1,
+    "SoulCapacity": 4,
+    "SoulVariety": 7
+  },
+  "6": {
+    "XPToThisLevel": 45,
+    "XPToThisLevelHard": 57,
+    "AlcoholMax": 20,
+    "TrickCount": 1,
+    "HandLimit": 4,
+    "LP": 2,
+    "SoulCapacity": 4,
+    "SoulVariety": 7
+  },
+  "7": {
+    "XPToThisLevel": 50,
+    "XPToThisLevelHard": 64,
+    "AlcoholMax": 21,
+    "TrickCount": 1,
+    "HandLimit": 4,
+    "LP": 2,
+    "SoulCapacity": 4,
+    "SoulVariety": 7
+  },
+  "8": {
+    "XPToThisLevel": 54,
+    "XPToThisLevelHard": 71,
+    "AlcoholMax": 22,
+    "TrickCount": 1,
+    "HandLimit": 4,
+    "LP": 2,
+    "SoulCapacity": 4,
+    "SoulVariety": 10
+  },
+  "9": {
+    "XPToThisLevel": 59,
+    "XPToThisLevelHard": 79,
+    "AlcoholMax": 23,
+    "TrickCount": 1,
+    "HandLimit": 4,
+    "LP": 2,
+    "SoulCapacity": 4,
+    "SoulVariety": 10
+  },
+  "10": {
+    "XPToThisLevel": 64,
+    "XPToThisLevelHard": 87,
+    "AlcoholMax": 24,
+    "TrickCount": 1,
+    "HandLimit": 4,
+    "LP": 3,
+    "SoulCapacity": 5,
+    "SoulVariety": 10
+  },
+  "11": {
+    "XPToThisLevel": 69,
+    "XPToThisLevelHard": 96,
+    "AlcoholMax": 25,
+    "TrickCount": 1,
+    "HandLimit": 5,
+    "LP": 3,
+    "SoulCapacity": 5,
+    "SoulVariety": 10
+  },
+  "12": {
+    "XPToThisLevel": 75,
+    "XPToThisLevelHard": 105,
+    "AlcoholMax": 26,
+    "TrickCount": 1,
+    "HandLimit": 5,
+    "LP": 3,
+    "SoulCapacity": 5,
+    "SoulVariety": 10
+  },
+  "13": {
+    "XPToThisLevel": 80,
+    "XPToThisLevelHard": 114,
+    "AlcoholMax": 27,
+    "TrickCount": 1,
+    "HandLimit": 5,
+    "LP": 3,
+    "SoulCapacity": 5,
+    "SoulVariety": 10
+  },
+  "14": {
+    "XPToThisLevel": 86,
+    "XPToThisLevelHard": 124,
+    "AlcoholMax": 28,
+    "TrickCount": 1,
+    "HandLimit": 5,
+    "LP": 3,
+    "SoulCapacity": 5,
+    "SoulVariety": 10
+  },
+  "15": {
+    "XPToThisLevel": 92,
+    "XPToThisLevelHard": 134,
+    "AlcoholMax": 29,
+    "TrickCount": 2,
+    "HandLimit": 5,
+    "LP": 3,
+    "SoulCapacity": 6,
+    "SoulVariety": 13
+  },
+  "16": {
+    "XPToThisLevel": 98,
+    "XPToThisLevelHard": 145,
+    "AlcoholMax": 30,
+    "TrickCount": 2,
+    "HandLimit": 6,
+    "LP": 3,
+    "SoulCapacity": 6,
+    "SoulVariety": 13
+  },
+  "17": {
+    "XPToThisLevel": 105,
+    "XPToThisLevelHard": 156,
+    "AlcoholMax": 31,
+    "TrickCount": 2,
+    "HandLimit": 6,
+    "LP": 3,
+    "SoulCapacity": 6,
+    "SoulVariety": 13
+  },
+  "18": {
+    "XPToThisLevel": 111,
+    "XPToThisLevelHard": 167,
+    "AlcoholMax": 32,
+    "TrickCount": 2,
+    "HandLimit": 6,
+    "LP": 3,
+    "SoulCapacity": 6,
+    "SoulVariety": 13
+  },
+  "19": {
+    "XPToThisLevel": 118,
+    "XPToThisLevelHard": 179,
+    "AlcoholMax": 33,
+    "TrickCount": 2,
+    "HandLimit": 6,
+    "LP": 3,
+    "SoulCapacity": 6,
+    "SoulVariety": 13
+  },
+  "20": {
+    "XPToThisLevel": 125,
+    "XPToThisLevelHard": 191,
+    "AlcoholMax": 34,
+    "TrickCount": 2,
+    "HandLimit": 7,
+    "LP": 3,
+    "SoulCapacity": 7,
+    "SoulVariety": 13
+  }
+}

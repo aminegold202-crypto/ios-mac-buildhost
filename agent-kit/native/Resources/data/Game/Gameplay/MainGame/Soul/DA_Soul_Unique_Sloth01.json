@@ -1,0 +1,19 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_SLOTH01",
+  "Category": 0,
+  "SoulName": "Slothful Soul Ⅰ",
+  "DescriptionMain": "If you desire my power...\nAdmit the Sin of Sloth and confess...",
+  "DescriptionSub": "Hell's liquor \"Belphemead\" can now show up in Russian roulette.\nAfter you drink it, you will obtain the \"Bell of Confusion\" Drunken Deception card during the next draw phase.",
+  "AcceptDescription": "You who bear sin. In deference to that sin, I shall entrust my soul to you.\nDrink it down in one breath, if you would...",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_060",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_060_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 10,
+  "DrawSeriesID": "Sloth",
+  "AcquireEffect": {
+    "UnlockDrinks": [
+      "DA_Drink_0060 (Belphemead)"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "type": "BCS_FamAnimationDataAsset",
+  "FamAnimationData": {
+    "_type": "BCS_FamAnimationData_Flipbook",
+    "FlipbookFront": "PF_FAM_PUKE_A_02_FRONT_Event_010_02",
+    "FlipbookBack": "PF_FAM_PUKE_A_02_BACK_Event_010_02",
+    "bLooping": 0,
+    "bKeepLoaded": 0
+  },
+  "AnimationObjects": [
+    "BP_FamAnim_Offset_C_0"
+  ],
+  "Script": "CS_EVENT_010_01"
+}

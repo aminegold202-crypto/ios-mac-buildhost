@@ -1,0 +1,9 @@
+{
+  "type": "BCS_InteractPointDataAsset",
+  "SpotID": "ToiletPainting",
+  "Script": "CS_Search_Painting_Toilet",
+  "HiddenPaintingMaterial": "MI_SPECIALART_Blank",
+  "HiddenPaintingSourceMaterials": [
+    "MI_SPECIALART_010"
+  ]
+}

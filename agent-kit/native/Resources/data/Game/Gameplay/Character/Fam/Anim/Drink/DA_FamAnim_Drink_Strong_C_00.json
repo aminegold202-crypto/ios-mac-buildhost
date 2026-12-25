@@ -1,0 +1,49 @@
+{
+  "type": "BCS_FamAnimationDataAsset",
+  "FamAnimationData": {
+    "_type": "BCS_FamAnimationData_MediaSource",
+    "MediaSource": "T_FAM_DRINK_A_TYPEC_02",
+    "MediaPlayerOptions": {
+      "Tracks": {
+        "Audio": 0,
+        "Caption": -1,
+        "Metadata": -1,
+        "Script": -1,
+        "Subtitle": -1,
+        "Text": -1,
+        "Video": 0
+      },
+      "TracksByLanguage": {
+        "Video": "",
+        "Audio": "",
+        "Subtitle": "",
+        "Caption": ""
+      },
+      "TrackSelection": "UseTrackOptionIndices",
+      "SeekTime": null,
+      "SeekTimeType": "RelativeToStartTime",
+      "PlayOnOpen": 0,
+      "Loop": 0
+    },
+    "bReopenOnReplay": 0
+  },
+  "AnimationObjects": [
+    "BP_FamAnim_DrinkStrong_C_C_0",
+    "BP_FamAnim_Timeline_C_0",
+    {
+      "_object": "BCS_FamAnimationObject_DisplayTransform_0",
+      "_type": "BCS_FamAnimationObject_DisplayTransform",
+      "StartTime": 4.1,
+      "BlendInTime": 0,
+      "ScaleMultiplier": 1.2,
+      "LocationOffset": {
+        "X": 0.0,
+        "Y": -5.0,
+        "Z": -12.0
+      },
+      "bBringToFront": true,
+      "bKeepAliveUntilNextPlayback": true
+    }
+  ],
+  "Script": "CS_FamAnim_Drink_Strong_C_00"
+}

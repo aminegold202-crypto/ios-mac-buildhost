@@ -1,0 +1,23 @@
+{
+  "type": "BCS_DrinkDataAsset",
+  "DrinkID": 40,
+  "DrinkName": "Hellspirytus",
+  "bDrawOnlyByTransform": true,
+  "Alcohol": 9,
+  "TP": 2,
+  "Icon": "T_BOTTLE_I_01_Hellspiritus_040",
+  "AdditionalSkills": [
+    {
+      "Skill": "DA_SkillItemV2_0001 (Check)",
+      "Weight": 70
+    },
+    {
+      "Skill": "DA_SkillItemV2_0002 (Double-Fist)",
+      "Weight": 20
+    },
+    {
+      "Skill": "DA_SkillItemV2_0003 (Cool Off)",
+      "Weight": 10
+    }
+  ]
+}

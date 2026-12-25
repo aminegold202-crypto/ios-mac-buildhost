@@ -1,0 +1,10 @@
+{
+  "type": "BCS_InteractPointDataAsset",
+  "SpotID": "BarPainting",
+  "Script": "CS_Search_Painting_Bar",
+  "HiddenPaintingMaterial": "MI_SPECIALART_Blank",
+  "HiddenPaintingSourceMaterials": [
+    "MI_SPECIALART_020",
+    "MI_Picture02"
+  ]
+}

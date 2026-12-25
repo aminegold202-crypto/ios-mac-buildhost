@@ -1,0 +1,35 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Rule",
+  "SkillItemID": 13,
+  "ItemName": "Demon's Decree",
+  "Icon": "T_Bowl01_C",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_Bowl01_C",
+        "T_Bowl01_C",
+        "T_Bowl01_C"
+      ],
+      "SkillName": "Demon's Decree",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_FamDrinkReducesAlcohol"
+            }
+          ],
+          "SkillDescriptionMain": "Femme's Intoxication decreases by the ABV number of the drink she consumes."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Rule",
+  "SkillItemID": 1,
+  "ItemName": "Double",
+  "Icon": "RuleIcon_01",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "RuleIcon_01",
+        "RuleIcon_01",
+        "RuleIcon_01"
+      ],
+      "SkillName": "Double",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_MultiplyGlassAlcohol",
+              "EventMagnitude": 2.0
+            },
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_1",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_MultiplyCostCoin",
+              "EventMagnitude": 2.0
+            }
+          ],
+          "SkillDescriptionMain": "Coins earned and spent are doubled. The ABV of every drink is doubled.\nProgress toward triggering Femme's Deception is also doubled."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

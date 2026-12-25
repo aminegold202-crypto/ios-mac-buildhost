@@ -1,0 +1,158 @@
+{
+  "type": "BCS_TipsDataAsset",
+  "Entries": [
+    {
+      "ID": "Memo000",
+      "Title": "",
+      "TextKey": "SYS_MEMO_000",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo090",
+      "Title": "",
+      "TextKey": "SYS_MEMO_090",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo120",
+      "Title": "",
+      "TextKey": "SYS_MEMO_120",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo020",
+      "Title": "",
+      "TextKey": "SYS_MEMO_020",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo070",
+      "Title": "",
+      "TextKey": "SYS_MEMO_070",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo140",
+      "Title": "",
+      "TextKey": "SYS_MEMO_140",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo040",
+      "Title": "",
+      "TextKey": "SYS_MEMO_040",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo080",
+      "Title": "",
+      "TextKey": "SYS_MEMO_080",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "PaintingMemo01",
+      "Title": "",
+      "TextKey": "SYS_DIALOGUE_FEMMEART_01",
+      "TextTable": "DA_LocalizeTextData_UI",
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo050",
+      "Title": "",
+      "TextKey": "SYS_MEMO_050",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo030",
+      "Title": "",
+      "TextKey": "SYS_MEMO_030",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "PaintingMemo02",
+      "Title": "",
+      "TextKey": "SYS_DIALOGUE_FEMMEART_02",
+      "TextTable": "DA_LocalizeTextData_UI",
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo010",
+      "Title": "",
+      "TextKey": "SYS_MEMO_010",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo100",
+      "Title": "",
+      "TextKey": "SYS_MEMO_100",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "PaintingMemo03",
+      "Title": "",
+      "TextKey": "SYS_DIALOGUE_FEMMEART_03",
+      "TextTable": "DA_LocalizeTextData_UI",
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo060",
+      "Title": "",
+      "TextKey": "SYS_MEMO_060",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    },
+    {
+      "ID": "Memo110",
+      "Title": "",
+      "TextKey": "SYS_MEMO_110",
+      "TextTable": null,
+      "Body": "",
+      "bOverrideListText": 0,
+      "ListText": ""
+    }
+  ]
+}

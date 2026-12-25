@@ -1,0 +1,13 @@
+{
+  "type": "BCS_FamAnimationObject_DisplayTransform",
+  "StartTime": 4.1,
+  "BlendInTime": 0,
+  "ScaleMultiplier": 1.2,
+  "LocationOffset": {
+    "X": 0.0,
+    "Y": -5.0,
+    "Z": -12.0
+  },
+  "bBringToFront": true,
+  "bKeepAliveUntilNextPlayback": true
+}

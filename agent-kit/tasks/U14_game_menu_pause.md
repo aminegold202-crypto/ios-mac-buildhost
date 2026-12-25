@@ -52,3 +52,10 @@ U14 is the current task4 lead item ("U14: implementing WB_GameMenu/TrickList in 
 A04 was interrupted by provider free-limit errors on 2026-12-24 ~18:56 UTC; partial edits may
 exist in the previous workspace. First check for an existing `A04_GAMEMENU.md` and review the
 current `MatchUI.swift` state before redoing work.
+
+
+## Windows RDP execution note (2026-12-25)
+Windows RDP hosts have no Xcode/simulator/`xcrun`. Do the source analysis/edits and all checks
+that work on Windows (PowerShell/Python, text-table checks, Swift toolchain only if actually
+present). Never fabricate `xcrun`/simulator output; mark Mac `swiftc -parse` and simulator checks
+as **PENDING MAC** with exact commands for the Mac verifier.

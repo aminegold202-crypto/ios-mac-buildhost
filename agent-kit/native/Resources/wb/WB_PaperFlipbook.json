@@ -1,0 +1,1 @@
+{"name":"WB_PaperFlipbook","path":"Bacchus/Art/UI/Common/WB_PaperFlipbook","parent":"UserWidget","tree":{"n":"Image_Flipbook","c":"Image","p":{"Brush":{"ImageSize":[2000.0,2000.0]}}},"anims":[],"defaults":{"Uber":{},"Size":0,"bHasScriptImplementedTick":false,"bHasScriptImplementedPaint":false}}

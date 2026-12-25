@@ -1,0 +1,255 @@
+{
+  "type": "BCS_GameLevelDataAsset",
+  "LevelIndex": 4,
+  "Rounds": [
+    {
+      "InternalLevel": 0,
+      "FamTableLevel": 0,
+      "FamAlcoholMax": 108,
+      "RerollCostBaseOverride": 0
+    },
+    {
+      "InternalLevel": 0,
+      "FamTableLevel": 0,
+      "FamAlcoholMax": 138,
+      "RerollCostBaseOverride": 0
+    },
+    {
+      "InternalLevel": 0,
+      "FamTableLevel": 0,
+      "FamAlcoholMax": 168,
+      "RerollCostBaseOverride": 0
+    }
+  ],
+  "RerollCostBase": 40,
+  "AdvanceCondition": {
+    "bEnabled": true,
+    "RequiredLevelWinCount": 3
+  },
+  "BattleBGMByAlcohol": [
+    {
+      "MinAlcohol": 0,
+      "Sound": "bgm050-1"
+    },
+    {
+      "MinAlcohol": 27,
+      "Sound": "bgm050-2"
+    },
+    {
+      "MinAlcohol": 54,
+      "Sound": "bgm050-4"
+    }
+  ],
+  "SearchBGM": "bgm100",
+  "SearchFamTexture": "T_FAM_STAND2_I_TYPEA",
+  "LevelLook": "DA_LevelLook_L4",
+  "FamSkillItems": [
+    {
+      "SkillItem": "DA_FamSkillItem_0002 (Triple)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 100
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0008 (Sudden Death)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 100
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0009 (Brain Fog)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0011 (Armageddon)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0012 (Limit)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0019 (Trick Tax)",
+      "Weight": 1.5,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0013 (Demon's Decree)",
+      "Weight": 1.5,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0014 (Last Call)",
+      "Weight": 1.0,
+      "WeightScaling": "FamAlcoholHalfDouble",
+      "ChangeCost": 300
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0015 (Hangover)",
+      "Weight": 1.5,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0016 (Blind Shuffle)",
+      "Weight": 1.5,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0006 (Astaquila)",
+      "Weight": 2.0,
+      "WeightScaling": 0,
+      "ChangeCost": 200
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0017 (Femme's Blessing)",
+      "Weight": 1.5,
+      "WeightScaling": 0,
+      "ChangeCost": 300
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0005 (Inferno Seven)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 50
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0007 (Chaos Trick)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 100
+    }
+  ],
+  "FamSkillComboBaseChance": 1.0,
+  "FamSkillCombos": [
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0017 (Femme's Blessing)",
+      "PartnerSkillItem": "DA_FamSkillItem_0011 (Armageddon)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 350
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0017 (Femme's Blessing)",
+      "PartnerSkillItem": "DA_FamSkillItem_0006 (Astaquila)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 350
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0017 (Femme's Blessing)",
+      "PartnerSkillItem": "DA_FamSkillItem_0002 (Triple)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 280
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0015 (Hangover)",
+      "PartnerSkillItem": "DA_FamSkillItem_0019 (Trick Tax)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 280
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0015 (Hangover)",
+      "PartnerSkillItem": "DA_FamSkillItem_0009 (Brain Fog)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 280
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0015 (Hangover)",
+      "PartnerSkillItem": "DA_FamSkillItem_0002 (Triple)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 210
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0002 (Triple)",
+      "PartnerSkillItem": "DA_FamSkillItem_0012 (Limit)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 210
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0019 (Trick Tax)",
+      "PartnerSkillItem": "DA_FamSkillItem_0011 (Armageddon)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 280
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0014 (Last Call)",
+      "PartnerSkillItem": "DA_FamSkillItem_0019 (Trick Tax)",
+      "Weight": 1.0,
+      "WeightScaling": "FamAlcoholHalfDouble",
+      "ChangeCost": 350
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0014 (Last Call)",
+      "PartnerSkillItem": "DA_FamSkillItem_0012 (Limit)",
+      "Weight": 1.0,
+      "WeightScaling": "FamAlcoholHalfDouble",
+      "ChangeCost": 350
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0014 (Last Call)",
+      "PartnerSkillItem": "DA_FamSkillItem_0009 (Brain Fog)",
+      "Weight": 1.0,
+      "WeightScaling": "FamAlcoholHalfDouble",
+      "ChangeCost": 350
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0013 (Demon's Decree)",
+      "PartnerSkillItem": "DA_FamSkillItem_0011 (Armageddon)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 280
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0013 (Demon's Decree)",
+      "PartnerSkillItem": "DA_FamSkillItem_0006 (Astaquila)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 280
+    },
+    {
+      "bRandomPair": 0,
+      "SkillItem": "DA_FamSkillItem_0013 (Demon's Decree)",
+      "PartnerSkillItem": "DA_FamSkillItem_0002 (Triple)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 210
+    },
+    {
+      "bRandomPair": true,
+      "SkillItem": null,
+      "PartnerSkillItem": null,
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 0
+    }
+  ]
+}

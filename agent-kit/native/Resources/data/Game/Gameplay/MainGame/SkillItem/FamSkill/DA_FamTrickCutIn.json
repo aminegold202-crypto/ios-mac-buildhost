@@ -1,0 +1,14 @@
+{
+  "type": "BCS_FamTrickCutInDataAsset",
+  "Flipbooks": {
+    "Bottle": "PF_FAM_TRICK_TYPE-BOTTLE",
+    "Rule": "PF_FAM_TRICK_TYPE-RULE",
+    "Card": "PF_FAM_TRICK_TYPE-CARD",
+    "BottleBottle": "PF_FAM_TRICK_TYPE-BOTTLE-BOTTLE",
+    "BottleRule": "PF_FAM_TRICK_TYPE-BOTTLE-RULE",
+    "BottleCard": "PF_FAM_TRICK_TYPE-BOTTLE-CARD",
+    "RuleRule": "PF_FAM_TRICK_TYPE-RULE-RULE",
+    "RuleCard": "PF_FAM_TRICK_TYPE-RULE-CARD",
+    "CardCard": "PF_FAM_TRICK_TYPE-CARD-CARD"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Card",
+  "bIsEnabled": 0,
+  "SkillItemID": 16,
+  "ItemName": "Blind Shuffle",
+  "Icon": "T_Bowl01_C",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [],
+      "SkillName": "Blind Shuffle",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_1",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_BlindShuffleTricks"
+            }
+          ],
+          "SkillDescriptionMain": "Your usable Drunken Deception cards are turned face down and shuffled."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

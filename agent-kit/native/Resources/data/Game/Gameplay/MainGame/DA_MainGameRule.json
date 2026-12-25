@@ -1,0 +1,108 @@
+{
+  "type": "BCS_MainGameRuleDataAsset",
+  "LevelRoundBannerClass": "WB_SearchLevelRoundBanner_C",
+  "AutoSaveToastClass": "WB_AutoSaveToast_C",
+  "HardModifiers": {
+    "FamSkillsIgnoringFamAlcoholCondition": [
+      "DA_FamSkillItem_0006 (Astaquila)"
+    ],
+    "FamSkillComboWeightMultipliers": [
+      {
+        "SkillItem": "DA_FamSkillItem_0006 (Astaquila)",
+        "Multiplier": 2.0
+      }
+    ],
+    "FamAlcoholMaxMultiplier": 1.5
+  },
+  "NegaPulse": "DA_NegaPulse",
+  "LevelLookSrsOutlineMaterial": "MI_PP_SRSOutline",
+  "TrickCancelButtonClass": "WB_Common_TrickCancelButton_C",
+  "TrickCancelButtonOffset": {
+    "X": -190.0,
+    "Y": -170.0
+  },
+  "InitialAlcoholMax": 14,
+  "InitialUnlockedDrinks": [
+    "DA_Drink_0010 (Hellmouth)",
+    "DA_Drink_0020 (Hellquila)"
+  ],
+  "GameLevelDatas": [
+    "DA_GameLevel_01",
+    "DA_GameLevel_02",
+    "DA_GameLevel_03",
+    "DA_GameLevel_04",
+    "DA_GameLevel_05"
+  ],
+  "FamAnimationChooserTable": "CT_MovieSource_Fam_V3",
+  "PlayerLevelDataTable": "DT_PlayerLevelStatus",
+  "DrinkTransformRules": [
+    {
+      "SourceType": 0,
+      "SourceDrink": "DA_Drink_0010 (Hellmouth)",
+      "SourceAlcoholType": 0,
+      "TargetDrink": "DA_Drink_0030 (Water)",
+      "Rate": 30,
+      "bRequireTargetUnlocked": true
+    },
+    {
+      "SourceType": 0,
+      "SourceDrink": "DA_Drink_0010 (Hellmouth)",
+      "SourceAlcoholType": 0,
+      "TargetDrink": "DA_Drink_0040 (Hellspirytus)",
+      "Rate": 100,
+      "bRequireTargetUnlocked": true
+    }
+  ],
+  "DrinkDeckPatterns": [
+    {
+      "StrongDrinkCount": 1,
+      "WeakDrinkCount": 2,
+      "Weight": 45
+    },
+    {
+      "StrongDrinkCount": 2,
+      "WeakDrinkCount": 1,
+      "Weight": 45
+    },
+    {
+      "StrongDrinkCount": 0,
+      "WeakDrinkCount": 3,
+      "Weight": 5
+    },
+    {
+      "StrongDrinkCount": 3,
+      "WeakDrinkCount": 0,
+      "Weight": 5
+    }
+  ],
+  "FamSkillItemDataAssets": [
+    "DA_FamSkillItem_0001 (Double)",
+    "DA_FamSkillItem_0002 (Triple)",
+    "DA_FamSkillItem_0003 (Water Chaser)",
+    "DA_FamSkillItem_0004 (Hellspirytus)",
+    "DA_FamSkillItem_0005 (Inferno Seven)",
+    "DA_FamSkillItem_0006 (Astaquila)",
+    "DA_FamSkillItem_0007 (Chaos Trick)",
+    "DA_FamSkillItem_0008 (Sudden Death)",
+    "DA_FamSkillItem_0009 (Brain Fog)",
+    "DA_FamSkillItem_0011 (Armageddon)",
+    "DA_FamSkillItem_0012 (Limit)",
+    "DA_FamSkillItem_0013 (Demon's Decree)",
+    "DA_FamSkillItem_0014 (Last Call)",
+    "DA_FamSkillItem_0015 (Hangover)",
+    "DA_FamSkillItem_0016 (Blind Shuffle)",
+    "DA_FamSkillItem_0017 (Femme's Blessing)",
+    "DA_FamSkillItem_0018 (Prohibition)",
+    "DA_FamSkillItem_0019 (Trick Tax)"
+  ],
+  "CheckSkillItem": "DA_SkillItemV2_0001 (Check)",
+  "MaxSearchAvailableCount": 4,
+  "SearchAvailableCountDenominator": 5,
+  "EscapeSpecialSouls": [
+    "DA_Soul_Unique_Ice01 (Cursed Soul Ⅰ)",
+    "DA_Soul_Unique_Ice02 (Cursed Soul Ⅱ)",
+    "DA_Soul_Unique_Ice03 (Cursed Soul Ⅲ)"
+  ],
+  "SelfDestructTrick": "DA_SkillItemV2_0003 (Cool Off)",
+  "SelfDestructUseCount": 3
+}

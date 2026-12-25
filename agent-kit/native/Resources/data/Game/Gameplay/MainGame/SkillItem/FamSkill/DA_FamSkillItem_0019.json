@@ -1,0 +1,35 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Rule",
+  "SkillItemID": 19,
+  "ItemName": "Trick Tax",
+  "Icon": "T_Bowl01_C",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_Bowl01_C",
+        "T_Bowl01_C",
+        "T_Bowl01_C"
+      ],
+      "SkillName": "Trick Tax",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "GA_FamSkillEffect_TrickTax_C"
+            }
+          ],
+          "SkillDescriptionMain": "Drunken Deception cards will require coins to use."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

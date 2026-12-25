@@ -1,0 +1,6 @@
+{
+  "type": "BCS_DrinkDeckTemplateDataAsset",
+  "Rate": 60,
+  "StrongDrinkCount": 3,
+  "WeakDrinkCount": 3
+}

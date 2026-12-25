@@ -6,10 +6,10 @@ state first.
 
 | File | Content | Notes |
 |---|---|---|
-| `v12-unit-plan.md` | 20-unit v1.2 plan with acceptance checks + evidence | Status column stale for U9/U10/U15 (they are DONE per SESSION_CONTEXT) |
+| `v12-unit-plan.md` | 20-unit v1.2 plan with acceptance checks + evidence | Status column partially stale; trust SESSION_CONTEXT |
 | `status.md` | Full project history: native port features, 3D intro tuning, deliveries | Long; latest section from Dec 23 |
 | `evidence-ledger.md` | 3D intro visual fidelity ledger (verified / partial / unknown) | Reference for disclosures |
-| `agent-orchestration.md` | Orchestration notes (5 agents on one GHA host, egress/VPN notes, escalation) | Dec 24 18:31 UTC |
+| `agent-orchestration.md` | Current no-VPN 5-agent Windows RDP fleet workflow | 2026-12-25 |
 | `v12-delta-evidence.md` | Hash/delta evidence: phone vs Mac v1.2, resource parity, delta list | U1 evidence |
 | `v12-inventory.md` | Mapping of WB screens/widgets and Rules/GameData/MatchWorld APIs | U2 evidence |
 | `v12-settings-ui-notes.md` | Settings rows/defaults/ranges + WB_Setting UI notes | U5/U6/U7 evidence |
@@ -17,7 +17,6 @@ state first.
 | `release_notes.md` | Earlier public release notes | Stale (says Ver.1.0.0 / simplified match) |
 | `validate_ipa.sh` | IPA validator script used for U19 | Run with IPA path |
 | `user-preferences.md` | Full user preferences (includes other projects) | Relevant rules also in ../AGENTS.md |
-| `SESSION_CONTEXT_2026-12-24.md` | Previous 10-agent session context snapshot | Historical |
 
 Phone paths mentioned inside these docs (`/var/jb/...`) are NOT accessible from the Mac agent
 workspace; use them only as reference names. Historical screenshots/dumps live in

@@ -1,0 +1,24 @@
+{
+  "type": "BCS_DrinkDataAsset",
+  "DrinkID": 70,
+  "DrinkName": "Asmoretto",
+  "bIsSpecial": true,
+  "Alcohol": 1,
+  "TP": 3,
+  "Icon": "T_BOTTLE_I_01_Asmoretto_070",
+  "AdditionalSkills": [
+    {
+      "Skill": "DA_SkillItemV2_0001 (Check)",
+      "Weight": 70
+    },
+    {
+      "Skill": "DA_SkillItemV2_0002 (Double-Fist)",
+      "Weight": 20
+    },
+    {
+      "Skill": "DA_SkillItemV2_0003 (Cool Off)",
+      "Weight": 10
+    }
+  ],
+  "AdditionalSpecialSkill": "DA_SkillItemV2_0009 (Pukey Kiss)"
+}

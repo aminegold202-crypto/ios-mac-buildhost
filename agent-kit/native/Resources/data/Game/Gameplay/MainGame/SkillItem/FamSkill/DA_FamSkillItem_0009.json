@@ -1,0 +1,35 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Card",
+  "SkillItemID": 9,
+  "ItemName": "Brain Fog",
+  "Icon": "RuleIcon_09",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "RuleIcon_09",
+        "RuleIcon_09",
+        "RuleIcon_09"
+      ],
+      "SkillName": "Brain Fog",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "GA_FamSkillEffect_BrainFog_C"
+            }
+          ],
+          "SkillDescriptionMain": "The intoxication requirement for Drunken Deception cards increases by 20."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

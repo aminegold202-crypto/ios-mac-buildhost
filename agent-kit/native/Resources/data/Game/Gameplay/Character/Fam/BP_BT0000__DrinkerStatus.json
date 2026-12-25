@@ -1,0 +1,8 @@
+{
+  "type": "BCS_DrinkerStatusComponent",
+  "AlcoholMax": 15,
+  "LevelUpThreshold": 5,
+  "LevelUpThresholdOffset": {
+    "Max": 2
+  }
+}

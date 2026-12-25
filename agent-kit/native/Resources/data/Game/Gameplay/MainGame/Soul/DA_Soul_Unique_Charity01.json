@@ -1,0 +1,17 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_CHARITY01",
+  "Category": 0,
+  "SoulName": "Benevolent Soul",
+  "DescriptionMain": "If you desire the power of benevolence,\nconfess your repentance for the sins you have committed, child.",
+  "DescriptionSub": "Your max intoxication will be increased by 5.",
+  "AcceptDescription": "In honor of your repentance, I shall entrust my soul to you.\nDrink this benevolence down in one breath.",
+  "IconFlipbook": "PF_GHOST_A_02_PassiveNormal",
+  "MenuIconFlipbook": "PF_GHOST_A_02_PassiveNormal_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 10,
+  "DrawSeriesID": "Virtue",
+  "PassiveEffect": {
+    "AlcoholMaxBonus": 5
+  }
+}

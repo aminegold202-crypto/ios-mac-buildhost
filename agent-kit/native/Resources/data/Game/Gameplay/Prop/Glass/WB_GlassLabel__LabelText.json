@@ -1,0 +1,38 @@
+{
+  "type": "BCS_FitTextBlock",
+  "ColorAndOpacity": {
+    "SpecifiedColor": {
+      "R": 1.0,
+      "G": 0.96,
+      "B": 0.86,
+      "A": 1.0
+    }
+  },
+  "Font": {
+    "FontObject": "Font_Main",
+    "OutlineSettings": {
+      "OutlineSize": 6,
+      "OutlineColor": {
+        "R": 0.05,
+        "G": 0.02,
+        "B": 0.02,
+        "A": 1.0
+      }
+    },
+    "TypefaceFontName": "Main",
+    "Size": 80.0
+  },
+  "ShadowOffset": {
+    "X": 3.0,
+    "Y": 3.0
+  },
+  "ShadowColorAndOpacity": {
+    "R": 0.0,
+    "G": 0.0,
+    "B": 0.0,
+    "A": 0.6
+  },
+  "Justification": "Center",
+  "Slot": "OverlaySlot_0",
+  "bIsVariable": true
+}

@@ -1,0 +1,32 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 201,
+  "ItemName": "Bad Buzz Lv. 1",
+  "Icon": "T_CARD_I_02_Baddrunk_510_LEVEL1",
+  "bCanSelect": 0,
+  "bAutoRemove": true,
+  "AutoRemoveRemainTurn": 2,
+  "SkillDataMap": {
+    "BuffDebuff": {
+      "Icons": [
+        "T_CARD_I_02_Baddrunk_510_LEVEL1"
+      ],
+      "SkillName": "Bad Buzz Lv. 1",
+      "SkillType": "BuffDebuff",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_OffsetAlcoholResult_C_0"
+          ],
+          "SkillDescriptionMain": "When you drink a glass, your intoxication gain is increased by 1.\nThis card disappears after two turns."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

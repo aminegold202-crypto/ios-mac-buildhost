@@ -1,0 +1,8 @@
+{
+  "type": "BCS_TargetingFilterTask_Occluded",
+  "SourceOffset": {
+    "X": 0.0,
+    "Y": 0.0,
+    "Z": 80.0
+  }
+}

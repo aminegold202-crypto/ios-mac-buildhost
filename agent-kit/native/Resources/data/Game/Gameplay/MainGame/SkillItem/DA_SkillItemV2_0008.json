@@ -1,0 +1,58 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 8,
+  "ItemName": "Heaven or Hell",
+  "Icon": "T_CARD_I_01_Heavenhell_050_LEVEL1",
+  "DescriptionImage": "T_BOTTLE_I_01_Lucifabsinthe_050",
+  "RequiredAlcohol": 2,
+  "RankRequiredAlcohol": [
+    2,
+    14,
+    26,
+    38
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Heavenhell_050_LEVEL1",
+        "T_CARD_I_01_Heavenhell_050_LEVEL2",
+        "T_CARD_I_01_Heavenhell_050_LEVEL3",
+        "T_CARD_I_01_Heavenhell_050_LEVEL4"
+      ],
+      "SkillName": "Heaven or Hell",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_ChangeDrink_CoinFlip_C_1"
+          ],
+          "SkillDescriptionMain": "Flip a coin to turn one glass into either Water or Hellspirytus."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_ChangeDrink_CoinFlip_C_2"
+          ],
+          "SkillDescriptionMain": "Flip a coin to turn one glass into either Water or Hellspirytus.\nThe coin spins at 50% speed."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_ChangeDrink_CoinFlip_C_3"
+          ],
+          "SkillDescriptionMain": "Flip a coin to turn one glass into either Water or Hellspirytus.\nThe coin spins at 25% speed."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_ChangeDrink_CoinFlip_C_0"
+          ],
+          "SkillDescriptionMain": "Flip a coin to turn one glass into either Water or Hellspirytus.\nThe coin spins at 10% speed."
+        }
+      },
+      "SkillVideo": "T_PLAYER_COINTOSS_A_01",
+      "SkillScript": "CS_Trick_HeavenHell",
+      "ReactionScript": "CS_Trick_HeavenHell_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

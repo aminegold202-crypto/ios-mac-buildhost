@@ -1,0 +1,30 @@
+{
+  "type": "BCS_FamAnimationDataAsset",
+  "FamAnimationData": {
+    "_type": "BCS_FamAnimationData_MediaSource",
+    "MediaSource": "T_FAM_STANDBY_A_TYPEA_08",
+    "MediaPlayerOptions": {
+      "Tracks": {
+        "Audio": 0,
+        "Caption": -1,
+        "Metadata": -1,
+        "Script": -1,
+        "Subtitle": -1,
+        "Text": -1,
+        "Video": 0
+      },
+      "TracksByLanguage": {
+        "Video": "",
+        "Audio": "",
+        "Subtitle": "",
+        "Caption": ""
+      },
+      "TrackSelection": "UseTrackOptionIndices",
+      "SeekTime": null,
+      "SeekTimeType": "RelativeToStartTime",
+      "PlayOnOpen": 0,
+      "Loop": "Enabled"
+    },
+    "bReopenOnReplay": 0
+  }
+}

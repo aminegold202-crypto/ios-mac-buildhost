@@ -1,0 +1,8 @@
+{
+  "type": "BCS_DrinkerDataAsset",
+  "AlcoholMax": 13,
+  "AbilitySets": [
+    "Data_AbilitySet_Player"
+  ],
+  "InputConfig": "Data_InputConfig_Player"
+}

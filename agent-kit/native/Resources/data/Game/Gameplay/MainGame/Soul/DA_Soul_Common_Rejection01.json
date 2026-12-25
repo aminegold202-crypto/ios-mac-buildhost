@@ -1,0 +1,14 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_REJECTION01",
+  "SoulName": "Intolerant Soul",
+  "DescriptionMain": "If you seek my power,\nadmit the sin of intolerance and confess.",
+  "DescriptionSub": "For the next round only, you can use \"Change\" one additional time per turn at no cost.",
+  "AcceptDescription": "You who reject others. In light of that narrowness of mind, I shall entrust my soul to you.\nDrink it down in one breath.",
+  "IconFlipbook": "PF_GHOST_A",
+  "MenuIconFlipbook": "PF_GHOST_A_Menu",
+  "RequiredCoin": 50,
+  "NextRoundEffect": {
+    "FreeChangeCountBonus": 1
+  }
+}

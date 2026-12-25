@@ -1,0 +1,61 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 6,
+  "ItemName": "Breakthrough",
+  "Icon": "T_CARD_I_01_Breakthrough_080_LEVEL1",
+  "DescriptionImage": "T_BOTTLE_I_01_Satavodka_080",
+  "RequiredAlcohol": 2,
+  "RankRequiredAlcohol": [
+    2,
+    14,
+    26,
+    38
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Breakthrough_080_LEVEL1",
+        "T_CARD_I_01_Breakthrough_080_LEVEL2",
+        "T_CARD_I_01_Breakthrough_080_LEVEL3",
+        "T_CARD_I_01_Breakthrough_080_LEVEL4"
+      ],
+      "SkillName": "Breakthrough",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": true,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_RemoveGlass_C_0"
+          ],
+          "SkillDescriptionMain": "Smash a glass of your choice. You no longer get to pick your glass.\nUsing this card will immediately start the glass selection phase."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_RemoveGlass_C_2",
+            "BP_SkillEffect_AddDrawCard_C_1"
+          ],
+          "SkillDescriptionMain": "Smash a glass of your choice. You no longer get to pick your glass. 50% chance to gain a Check during the draw phase.\nUsing this card will immediately start the glass selection phase."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_RemoveGlass_C_3",
+            "BP_SkillEffect_AddDrawCard_C_2"
+          ],
+          "SkillDescriptionMain": "Smash a glass of your choice. You no longer get to pick your glass. Gain a Check during the draw phase.\nUsing this card will immediately start the glass selection phase."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_RemoveGlass_C_1",
+            "BP_SkillEffect_AddDrawCard_C_0"
+          ],
+          "SkillDescriptionMain": "Smash a glass of your choice. You no longer get to pick your glass. Gain 2 Checks during the draw phase.\nUsing this card will immediately start the glass selection phase."
+        }
+      },
+      "SkillVideo": "T_PLAYER_HAMMER_A_",
+      "SkillScript": "CS_Trick_Breakthrough",
+      "ReactionScript": "CS_Trick_Breakthrough_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

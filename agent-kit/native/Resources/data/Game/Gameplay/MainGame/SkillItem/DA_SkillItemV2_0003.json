@@ -1,0 +1,64 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "SkillItemID": 3,
+  "ItemName": "Cool Off",
+  "Icon": "T_CARD_I_01_Cooldown_030_LEVEL1",
+  "DescriptionImage": "T_GLASS_A_TYPEA_SELECT_0008",
+  "DescriptionImageScale": 0.68,
+  "RandomDrawRate": 10,
+  "HandCountDrawDecay": 0.7,
+  "RequiredAlcohol": 2,
+  "RankRequiredAlcohol": [
+    2,
+    14,
+    26,
+    38
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Cooldown_030_LEVEL1",
+        "T_CARD_I_01_Cooldown_030_LEVEL2",
+        "T_CARD_I_01_Cooldown_030_LEVEL3",
+        "T_CARD_I_01_Cooldown_030_LEVEL4"
+      ],
+      "SkillName": "Cool Off",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddAlcoholToPlayer_C_2",
+            "BP_SkillEffect_AddAlcoholMax_C_2"
+          ],
+          "SkillDescriptionMain": "Use an ice pick to cool off.\nReduce your intoxication by 8. Reduce your max intoxication by 3"
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddAlcoholToPlayer_C_3",
+            "BP_SkillEffect_AddAlcoholMax_C_3"
+          ],
+          "SkillDescriptionMain": "Use an ice pick to cool off.\nReduce your intoxication by 8. Reduce your max intoxication by 2."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddAlcoholToPlayer_C_4",
+            "BP_SkillEffect_AddAlcoholMax_C_4"
+          ],
+          "SkillDescriptionMain": "Use an ice pick to cool off.\nReduce your intoxication by 8. Reduce your max intoxication by 1."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddAlcoholToPlayer_C_1",
+            "BP_SkillEffect_AddAlcoholMax_C_1"
+          ],
+          "SkillDescriptionMain": "Use an ice pick to cool off.\nReduce your intoxication by 10. Reduce your max intoxication by 1."
+        }
+      },
+      "SkillVideo": "T_PLAYER_ICEPICK_A",
+      "SkillScript": "CS_Trick_CoolDown",
+      "ReactionScript": "CS_Trick_CoolDown_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

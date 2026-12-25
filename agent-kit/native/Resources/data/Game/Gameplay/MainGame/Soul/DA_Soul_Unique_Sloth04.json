@@ -1,0 +1,25 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_SLOTH04",
+  "Category": 0,
+  "SoulName": "Slothful Soul Ⅳ",
+  "DescriptionMain": "If you desire my power...\nConfess the Sin of Sloth that can no longer be redeemed...",
+  "DescriptionSub": "The \"Bell of Confusion\" Drunken Deception card will be enhanced.\nIts Lv. MAX effect becomes available once your intoxication is high enough.",
+  "AcceptDescription": "You who make a faith of sin. In deference to that sin, I shall entrust my soul to you.\nDrink it down in one breath, if you would...",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_060",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_060_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 10,
+  "DrawSeriesID": "Sloth",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_SLOTH03"
+    ]
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0005 (Bell of Confusion)"
+    ],
+    "RankUpTo": 3
+  }
+}

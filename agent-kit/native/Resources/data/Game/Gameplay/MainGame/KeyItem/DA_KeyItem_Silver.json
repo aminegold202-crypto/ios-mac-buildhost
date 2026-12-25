@@ -1,0 +1,8 @@
+{
+  "type": "BCS_KeyItemDataAsset",
+  "KeyItemID": "KEY_SILVER",
+  "KeyItemName": "Silver Key",
+  "Description": "Key of Sin. Opens and closes Hell.",
+  "Icon": "Skillcard_SilverKey_KARI",
+  "DisplaySpotID": "KeyItemSpot00"
+}

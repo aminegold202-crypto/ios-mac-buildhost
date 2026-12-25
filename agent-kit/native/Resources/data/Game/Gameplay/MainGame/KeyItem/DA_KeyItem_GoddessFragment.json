@@ -1,0 +1,11 @@
+{
+  "type": "BCS_KeyItemDataAsset",
+  "KeyItemID": "KEY_GODDESS_FRAGMENT",
+  "KeyItemName": "Goddess Fragment",
+  "Description": "Key of the Mother. Seals the demon and opens the Goddess.",
+  "DisplaySpotID": "SpecialPoint00",
+  "UnlockDrinksOnFirstGrant": [
+    "DA_Drink_0120 (Astaquila)"
+  ],
+  "GrantOnFamDefeatedBy": "DA_SkillItemV2_0009 (Pukey Kiss)"
+}

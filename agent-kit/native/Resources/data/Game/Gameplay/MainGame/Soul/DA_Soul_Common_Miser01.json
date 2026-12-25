@@ -1,0 +1,14 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_MISER01",
+  "SoulName": "Miser's Soul",
+  "DescriptionMain": "If you want my power, youngster,\nadmit your fixation on money and confess.",
+  "DescriptionSub": "For the next round only, coins gained will be doubled.",
+  "AcceptDescription": "You who are chained to money. In light of that fixation, I'll entrust my soul to you.\nDrink it down in one breath, go on.",
+  "IconFlipbook": "PF_GHOST_A",
+  "MenuIconFlipbook": "PF_GHOST_A_Menu",
+  "RequiredCoin": 50,
+  "NextRoundEffect": {
+    "CoinGainedMultiplier": 2.0
+  }
+}

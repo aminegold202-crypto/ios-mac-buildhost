@@ -1,0 +1,59 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 5,
+  "ItemName": "Bell of Confusion",
+  "Icon": "T_CARD_I_01_Madnessbell_060_LEVEL1",
+  "DescriptionImage": "T_BOTTLE_I_01_Belphemead_060",
+  "RequiredAlcohol": 10,
+  "RankRequiredAlcohol": [
+    10,
+    22,
+    34,
+    46
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Madnessbell_060_LEVEL1",
+        "T_CARD_I_01_Madnessbell_060_LEVEL2",
+        "T_CARD_I_01_Madnessbell_060_LEVEL3",
+        "T_CARD_I_01_Madnessbell_060_LEVEL4"
+      ],
+      "SkillName": "Bell of Confusion",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": true,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_Fam_C_1"
+          ],
+          "SkillDescriptionMain": "Femme gets confused and drinks 2 glasses. 50% chance to fail.\nUsing this card will immediately start the glass selection phase."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_Fam_C_2"
+          ],
+          "SkillDescriptionMain": "Femme gets confused and drinks 2 glasses. 30% chance to fail.\nUsing this card will immediately start the glass selection phase."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_Fam_C_3"
+          ],
+          "SkillDescriptionMain": "Femme gets confused and drinks 2 glasses. 10% chance to fail.\nUsing this card will immediately start the glass selection phase."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_Fam_C_0"
+          ],
+          "SkillDescriptionMain": "Femme gets confused and drinks 2 glasses. Always succeeds.\nUsing this card will immediately start the glass selection phase."
+        }
+      },
+      "SkillVideo": "T_PLAYER_BELL_A",
+      "SkillScript": "CS_Trick_MadnessBell",
+      "ReactionScript": "CS_Trick_MadnessBell_Reaction",
+      "AfterCheerScript": 0
+    }
+  },
+  "bNoFadeOnMovieFinish": true
+}

@@ -57,3 +57,13 @@ Preserve existing debug env hooks used by test scripts.
 U6/U7 implemented settings model/UI/application earlier with 30/30 sim test pass; this unit is the
 fresh full review after U9–U14 changes. Prior evidence shots/settings notes live in
 `/var/jb/tmp/goddess/` (`v12-settings-ui-notes.md`). Save the report incrementally.
+
+
+## Windows RDP execution note (2026-12-25)
+Windows RDP hosts have no Xcode/simulator. On Windows, perform a static audit of
+`Sources/SettingsUI.swift`, `Sources/Settings.swift`, `Sources/Flow.swift`, the `Resources/wb`
+settings assets and the relevant hooks; fix concrete source bugs with minimal edits if found;
+and write a precise Mac verification script/checklist (commands + expected results) into the
+report. Clearly mark every simulator/screenshot item as **PENDING MAC** — never fabricate
+simulator output or screenshots. The main agent runs the actual Mac simulator verification
+before unit acceptance.

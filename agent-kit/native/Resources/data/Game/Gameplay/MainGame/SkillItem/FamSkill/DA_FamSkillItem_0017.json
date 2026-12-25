@@ -1,0 +1,31 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "CutInCategory": "Rule",
+  "SkillItemID": 17,
+  "ItemName": "Femme's Blessing",
+  "Icon": "T_Bowl01_C",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [],
+      "SkillName": "Femme's Blessing",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_PlayerMaxDownUnlessStronger"
+            }
+          ],
+          "SkillDescriptionMain": "Unless you drink alcohol stronger than Femme's, your Max Intoxication decreases by 10."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

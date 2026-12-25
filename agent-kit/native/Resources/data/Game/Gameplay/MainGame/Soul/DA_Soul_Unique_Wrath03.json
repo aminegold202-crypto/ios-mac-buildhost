@@ -1,0 +1,25 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_WRATH03",
+  "Category": 0,
+  "SoulName": "Wrathful Soul Ⅲ",
+  "DescriptionMain": "You want my power?\nThen burn with the Sin of Wrath and confess.",
+  "DescriptionSub": "The \"Breakthrough\" Drunken Deception card will be enhanced.\nIts Lv. 3 effect becomes available once your intoxication is high enough.",
+  "AcceptDescription": "You who burn with sin. For that sin, I'll hand my soul over to you.\nDrink it down in one go.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_080",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_080_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 20,
+  "DrawSeriesID": "Wrath",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_WRATH02"
+    ]
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0006 (Breakthrough)"
+    ],
+    "RankUpTo": 2
+  }
+}

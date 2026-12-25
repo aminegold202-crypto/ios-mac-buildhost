@@ -1,0 +1,24 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_ENVY05",
+  "SoulName": "Envious Soul Ⅴ",
+  "DescriptionMain": "If you want my power,\nplease confess the Sin of Envy carved into your soul.",
+  "DescriptionSub": "During the next round, Hell's liquor \"Leviavit\" will be more likely to show up.",
+  "AcceptDescription": "You who worship sin. For the sake of that sin, I'll entrust my soul to you.\nPlease, drink it down in one breath.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_100",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_100_Menu",
+  "RequiredCoin": 50,
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_ENVY04"
+    ]
+  },
+  "NextRoundEffect": {
+    "SpecialDrinkRateBoosts": [
+      {
+        "Drink": "DA_Drink_0100 (Leviavit)",
+        "RateMultiplier": 2.0
+      }
+    ]
+  }
+}

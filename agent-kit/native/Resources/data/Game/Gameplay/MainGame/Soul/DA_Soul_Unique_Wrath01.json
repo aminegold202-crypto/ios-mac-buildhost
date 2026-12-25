@@ -1,0 +1,19 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_WRATH01",
+  "Category": 0,
+  "SoulName": "Wrathful Soul Ⅰ",
+  "DescriptionMain": "You want my power?\nThen admit the Sin of Wrath and confess.",
+  "DescriptionSub": "Hell's liquor \"Satavodka\" can now show up in Russian roulette.\nAfter you drink it, you will obtain the \"Breakthrough\" Drunken Deception card during the next draw phase.",
+  "AcceptDescription": "You who bear sin. For that sin, I'll hand my soul over to you.\nDrink it down in one go.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_080",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_080_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 20,
+  "DrawSeriesID": "Wrath",
+  "AcquireEffect": {
+    "UnlockDrinks": [
+      "DA_Drink_0080 (Satavodka)"
+    ]
+  }
+}

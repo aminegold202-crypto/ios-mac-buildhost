@@ -1764,7 +1764,7 @@ final class BattleView: UIView {
             done(0)
             return
         }
-        guard let h = hud else { dgLog("Growth: no hud\n"); done(0); return }
+        guard let h = hud else { dgLog("Growth: no hud\n"); done(bOver ? 1 : 0); return }
         growthCleanup()
         let box = MatchGrowthBox()
         box.bOver = bOver
@@ -1778,7 +1778,7 @@ final class BattleView: UIView {
         guard let sc = h.addComponent("WB_GameOver") else {
             dgLog("Growth: WB_GameOver missing\n")
             growthBox = nil
-            done(0)
+            done(bOver ? 1 : 0)
             return
         }
         box.scope = sc
@@ -1867,14 +1867,15 @@ final class BattleView: UIView {
     }
 
     private func growthTick(_ box: MatchGrowthBox) {
-        guard box.active, !box.xpDone, let gauge = box.gauge else { return }
+        guard box.active, !box.xpDone else { return }
         if box.skip || box.curX >= box.X1 {
             growthFinishTick(box)
             return
         }
         box.curX += 1
         let l = min(level_at(box.curX, G.difficulty), G.p_level)
-        udgGaugeInit(gauge, xp: box.curX, level: max(l, box.curLv), diff: G.difficulty)
+        // Reference guards only the gauge call (if (Gg)); the XP loop must still run and finish without the widget.
+        if let gauge = box.gauge { udgGaugeInit(gauge, xp: box.curX, level: max(l, box.curLv), diff: G.difficulty) }
         if l > box.curLv { growthUp(box, l) }
         if box.skip || box.curX >= box.X1 {
             growthFinishTick(box)
@@ -1903,7 +1904,8 @@ final class BattleView: UIView {
         let env = ProcessInfo.processInfo.environment
         if !box.bOver {
             // bNext = false; bWantNext = true; B = U->Open("WB_LevelUpOk", 48); OnClick OkButton; Focus; Show HelpNav false
-            if let ok = h.addComponent("WB_LevelUpOk") {
+            let ok = h.addComponent("WB_LevelUpOk")
+            if let ok = ok {
                 box.okScope = ok
                 let ob = h.button(in: ok, named: "OkButton")
                 ob?.onPress = { [weak self, weak box] in
@@ -1914,11 +1916,20 @@ final class BattleView: UIView {
                 h.setVis(ok, "HelpNav", 1)
             }
             dgLog("Growth: WB_LevelUpOk open level=\(G.p_level) xp=\(G.xp)\n")
-            if env["DG_OK"] != nil {
-                gAfter(dgFast ? 0.05 : 0.35, box) { [weak self, weak box] in
-                    guard let self = self, let box = box, let ok = box.okScope,
-                          let ob = self.hud?.button(in: ok, named: "OkButton") else { return }
-                    self.hud?.focus(ob)
+            if let ok = ok, h.button(in: ok, named: "OkButton") != nil {
+                if env["DG_OK"] != nil {
+                    gAfter(dgFast ? 0.05 : 0.35, box) { [weak self, weak box] in
+                        guard let self = self, let box = box, let ok = box.okScope,
+                              let ob = self.hud?.button(in: ok, named: "OkButton") else { return }
+                        self.hud?.focus(ob)
+                        self.growthOkPressed(box)
+                    }
+                }
+            } else {
+                // Reference waits for OkButton or bAuto (+0.5 s); without the widget/button close like the auto path instead of dead-ending.
+                dgLog("Growth: WB_LevelUpOk/OkButton missing -> auto close\n")
+                gAfter(dgFast ? 0.05 : 0.5, box) { [weak self, weak box] in
+                    guard let self = self, let box = box else { return }
                     self.growthOkPressed(box)
                 }
             }
@@ -1940,6 +1951,15 @@ final class BattleView: UIView {
             box.choice = c
             let ok = c.present(left: left, right: right)
             dgLog("Growth: WB_Choise open ok=\(ok) left=\(left) right=\(right) bLeftOnly=\(box.bLeftOnly)\n")
+            if !ok {
+                // Reference initialises Result = 1 before opening WB_Choise; without the widget take that default instead of dead-ending.
+                box.result = 1
+                gAfter(dgFast ? 0.05 : 0.5, box) { [weak self, weak box] in
+                    guard let self = self, let box = box else { return }
+                    self.growthOverPick(box)
+                }
+                return
+            }
             if let ch = env["DG_CHOICE"] {
                 let chooseRight = ch == "right" || ch == "2" || ch == "yes"
                 gAfter(dgFast ? 0.05 : 0.4, box) { [weak self, weak box] in

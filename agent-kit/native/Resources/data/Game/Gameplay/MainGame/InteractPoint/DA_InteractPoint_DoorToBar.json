@@ -1,0 +1,5 @@
+{
+  "type": "BCS_InteractPointDataAsset",
+  "SpotID": "DoorToBar",
+  "Script": "CS_Search_DoorToBar"
+}

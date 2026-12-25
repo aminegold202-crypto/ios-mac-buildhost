@@ -1,0 +1,20 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_FAITH01",
+  "Category": 0,
+  "SoulName": "Faithful Soul",
+  "DescriptionMain": "If you desire the power of faith,\nconfess your repentance for the sins you have committed.",
+  "DescriptionSub": "Your max intoxication will be increased by 5.",
+  "AcceptDescription": "In honor of your repentance, I entrust my soul to you.\nFor faith, drink it down in one breath.",
+  "IconFlipbook": "PF_GHOST_A_02_PassiveNormal",
+  "MenuIconFlipbook": "PF_GHOST_A_02_PassiveNormal_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 10,
+  "DrawSeriesID": "Virtue",
+  "AppearCondition": {
+    "MinGameLevel": 3
+  },
+  "PassiveEffect": {
+    "AlcoholMaxBonus": 5
+  }
+}

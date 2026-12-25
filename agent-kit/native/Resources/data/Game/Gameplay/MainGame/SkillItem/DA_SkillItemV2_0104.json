@@ -1,0 +1,32 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 104,
+  "ItemName": "Demon's Liver Lv. MAX",
+  "Icon": "T_CARD_I_02_Demonliver_500_LEVEL4",
+  "bCanSelect": 0,
+  "bAutoRemove": true,
+  "AutoRemoveRemainTurn": 2,
+  "SkillDataMap": {
+    "BuffDebuff": {
+      "Icons": [
+        "T_CARD_I_02_Demonliver_500_LEVEL4"
+      ],
+      "SkillName": "Demon's Liver Lv. MAX",
+      "SkillType": "BuffDebuff",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_OffsetAlcoholResult_C_0"
+          ],
+          "SkillDescriptionMain": "When you drink a glass, your intoxication gain is reduced by 4.\nThis card disappears after two turns."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

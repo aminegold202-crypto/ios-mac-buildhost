@@ -1,0 +1,918 @@
+{
+  "type": "DataTable",
+  "R0001": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0002": {
+    "Left": "",
+    "Center": "CAST",
+    "Right": ""
+  },
+  "R0003": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0004": {
+    "Left": "Femme Soule",
+    "Center": "",
+    "Right": "Nanahira"
+  },
+  "R0005": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0006": {
+    "Left": "Sound Director",
+    "Center": "",
+    "Right": "WHO YOU(Fuyuki Hayashi)"
+  },
+  "R0007": {
+    "Left": "Recording Studio",
+    "Center": "",
+    "Right": "StudioKSP"
+  },
+  "R0008": {
+    "Left": "Recording Engineer",
+    "Center": "",
+    "Right": "Kensaku Hirota"
+  },
+  "R0009": {
+    "Left": "Assistant Engineer",
+    "Center": "",
+    "Right": "Ayumu Okao"
+  },
+  "R0010": {
+    "Left": "",
+    "Center": "",
+    "Right": "Nariho Nishimura"
+  },
+  "R0011": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0012": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0013": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0014": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0015": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0016": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0017": {
+    "Left": "",
+    "Center": "Theme Song",
+    "Right": ""
+  },
+  "R0018": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0019": {
+    "Left": "",
+    "Center": "DEMON'S SHOT",
+    "Right": ""
+  },
+  "R0020": {
+    "Left": "Music & Arrangement",
+    "Center": "",
+    "Right": "Aiobahn +81"
+  },
+  "R0021": {
+    "Left": "Vocals & Lyrics",
+    "Center": "",
+    "Right": "DEMONDICE"
+  },
+  "R0022": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0023": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0024": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0025": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0026": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0027": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0028": {
+    "Left": "",
+    "Center": "Production Team",
+    "Right": ""
+  },
+  "R0029": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0030": {
+    "Left": "Producer & Director & Scenario Writer",
+    "Center": "",
+    "Right": "WHO YOU(Fuyuki Hayashi)"
+  },
+  "R0031": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0032": {
+    "Left": "Art Director & Character Designer & Animator",
+    "Center": "",
+    "Right": "odyk"
+  },
+  "R0033": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0034": {
+    "Left": "Programmer",
+    "Center": "",
+    "Right": "okazu"
+  },
+  "R0035": {
+    "Left": "",
+    "Center": "",
+    "Right": "oyatsu"
+  },
+  "R0036": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0037": {
+    "Left": "Background Art",
+    "Center": "",
+    "Right": "amebiyori"
+  },
+  "R0038": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0039": {
+    "Left": "Bottles & Cards Designer",
+    "Center": "",
+    "Right": "amebiyori"
+  },
+  "R0040": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0041": {
+    "Left": "Insert Illustration",
+    "Center": "",
+    "Right": "Hajime Ueda"
+  },
+  "R0042": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0043": {
+    "Left": "3D Environment",
+    "Center": "",
+    "Right": "tiri"
+  },
+  "R0044": {
+    "Left": "",
+    "Center": "",
+    "Right": "temi"
+  },
+  "R0045": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0046": {
+    "Left": "Game Designer",
+    "Center": "",
+    "Right": "Masatoshi Tokuoka"
+  },
+  "R0047": {
+    "Left": "",
+    "Center": "",
+    "Right": "WHO YOU(Fuyuki Hayashi)"
+  },
+  "R0048": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0049": {
+    "Left": "GUI Designer",
+    "Center": "",
+    "Right": "Kaoru Ito"
+  },
+  "R0050": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0051": {
+    "Left": "Pre-rendered Cutscene Production",
+    "Center": "",
+    "Right": "Shun Yamaguchi"
+  },
+  "R0052": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0053": {
+    "Left": "Sound Effects",
+    "Center": "",
+    "Right": "Chihama Amami"
+  },
+  "R0054": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0055": {
+    "Left": "Opening Animation Production",
+    "Center": "",
+    "Right": "odyk"
+  },
+  "R0056": {
+    "Left": "",
+    "Center": "",
+    "Right": "Shun Yamaguchi"
+  },
+  "R0057": {
+    "Left": "",
+    "Center": "",
+    "Right": "Katsuki Yoshinaga"
+  },
+  "R0058": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0059": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0060": {
+    "Left": "All Music Production",
+    "Center": "",
+    "Right": "Aiobahn +81"
+  },
+  "R0061": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0062": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0063": {
+    "Left": "Achievement Icons",
+    "Center": "",
+    "Right": "Sky Scraper Project"
+  },
+  "R0064": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0065": {
+    "Left": "Logo Design",
+    "Center": "",
+    "Right": "Hiroto Sugawara（femt）"
+  },
+  "R0066": {
+    "Left": "",
+    "Center": "",
+    "Right": "Kaoru Ito"
+  },
+  "R0067": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0068": {
+    "Left": "Translator (English)",
+    "Center": "",
+    "Right": "Toshihiro Beppu"
+  },
+  "R0069": {
+    "Left": "Translator (Simplified Chinese)",
+    "Center": "",
+    "Right": "Text Magician Limited"
+  },
+  "R0070": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0071": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0072": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0073": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0074": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0075": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0076": {
+    "Left": "",
+    "Center": "Mantra Inc.",
+    "Right": ""
+  },
+  "R0077": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0078": {
+    "Left": "Project Manager",
+    "Center": "",
+    "Right": "Yu Nakane"
+  },
+  "R0079": {
+    "Left": "Localization Director",
+    "Center": "",
+    "Right": "Ayumi Negishi"
+  },
+  "R0080": {
+    "Left": "Localization Director",
+    "Center": "",
+    "Right": "Michael Lemmone"
+  },
+  "R0081": {
+    "Left": "Localization Tech Lead",
+    "Center": "",
+    "Right": "Takumi Nishiyasu"
+  },
+  "R0082": {
+    "Left": "Translator (English)",
+    "Center": "",
+    "Right": "Mac B. Gill"
+  },
+  "R0083": {
+    "Left": "Translator (English)",
+    "Center": "",
+    "Right": "Phenie"
+  },
+  "R0084": {
+    "Left": "Translator (Simplified Chinese)",
+    "Center": "",
+    "Right": "Leah Li"
+  },
+  "R0085": {
+    "Left": "Translator (Simplified Chinese)",
+    "Center": "",
+    "Right": "Alice Mi ZHOU"
+  },
+  "R0086": {
+    "Left": "Translator (French)",
+    "Center": "",
+    "Right": "Amélie Geeraert"
+  },
+  "R0087": {
+    "Left": "Translator (French)",
+    "Center": "",
+    "Right": "Kamelia"
+  },
+  "R0088": {
+    "Left": "Translator (Italian)",
+    "Center": "",
+    "Right": "Gioele Gendy Abd El Sayed"
+  },
+  "R0089": {
+    "Left": "Translator (German)",
+    "Center": "",
+    "Right": "Victor Grahl"
+  },
+  "R0090": {
+    "Left": "Translator (Spanish - Spain)",
+    "Center": "",
+    "Right": "Álvaro Martínez García"
+  },
+  "R0091": {
+    "Left": "Translator (Spanish - Latin America)",
+    "Center": "",
+    "Right": "Anju Hashimoto"
+  },
+  "R0092": {
+    "Left": "Translator (Thai)",
+    "Center": "",
+    "Right": "Wiyada"
+  },
+  "R0093": {
+    "Left": "Translator (Turkish)",
+    "Center": "",
+    "Right": "Eda Yuzlem Shahin"
+  },
+  "R0094": {
+    "Left": "Translator (Portuguese - Brazil)",
+    "Center": "",
+    "Right": "Eiki Hamada"
+  },
+  "R0095": {
+    "Left": "LQA (Portuguese - Brazil)",
+    "Center": "",
+    "Right": "Fernando Garcia (RGarr)"
+  },
+  "R0096": {
+    "Left": "Translator (Polish)",
+    "Center": "",
+    "Right": "Hanna Malwina Stańczyk"
+  },
+  "R0097": {
+    "Left": "Translator (Russian)",
+    "Center": "",
+    "Right": "Pashchenko Vladislav"
+  },
+  "R0098": {
+    "Left": "Translator (Traditional Chinese)",
+    "Center": "",
+    "Right": "Tsai Shiangyu"
+  },
+  "R0099": {
+    "Left": "Translator (Korean)",
+    "Center": "",
+    "Right": "Eunmi Lee"
+  },
+  "R0100": {
+    "Left": "Translator (Korean)",
+    "Center": "",
+    "Right": "Hyunhee Jeong"
+  },
+  "R0101": {
+    "Left": "Localization Coordinator",
+    "Center": "",
+    "Right": "Masao Kudo"
+  },
+  "R0102": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0103": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0104": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0105": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0106": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0107": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0108": {
+    "Left": "",
+    "Center": "DIGITAL HEARTS Co., Ltd.",
+    "Right": ""
+  },
+  "R0109": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0110": {
+    "Left": "Leader",
+    "Center": "",
+    "Right": "Izumi Hattori"
+  },
+  "R0111": {
+    "Left": "Tester",
+    "Center": "",
+    "Right": "Takumi Sensokudani"
+  },
+  "R0112": {
+    "Left": "Tester",
+    "Center": "",
+    "Right": "Hyouga Sugii"
+  },
+  "R0113": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0114": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0115": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0116": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0117": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0118": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0119": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0120": {
+    "Left": "Font",
+    "Center": "",
+    "Right": "MiSans by Xiaomi Inc."
+  },
+  "R0121": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0122": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0123": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0124": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0125": {
+    "Left": "",
+    "Center": "RYU'S OFFICE Inc.",
+    "Right": ""
+  },
+  "R0126": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0127": {
+    "Left": "Designer",
+    "Center": "",
+    "Right": "Kaoru Ito"
+  },
+  "R0128": {
+    "Left": "",
+    "Center": "",
+    "Right": "Takuro Tokiwa"
+  },
+  "R0129": {
+    "Left": "",
+    "Center": "",
+    "Right": "Yuka Tanaka"
+  },
+  "R0130": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0131": {
+    "Left": "Video production",
+    "Center": "",
+    "Right": "Yudai Shimasaki"
+  },
+  "R0132": {
+    "Left": "",
+    "Center": "",
+    "Right": "Mii Maeda"
+  },
+  "R0133": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0134": {
+    "Left": "PR Localization",
+    "Center": "",
+    "Right": "Christopher Gatling"
+  },
+  "R0135": {
+    "Left": "",
+    "Center": "",
+    "Right": "Hiroshi James Ikenoue"
+  },
+  "R0136": {
+    "Left": "",
+    "Center": "",
+    "Right": "Kathryn Denier"
+  },
+  "R0137": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0138": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0139": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0140": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0141": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0142": {
+    "Left": "",
+    "Center": "Produced by Alliance Arts",
+    "Right": ""
+  },
+  "R0143": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0144": {
+    "Left": "QA",
+    "Center": "",
+    "Right": "Noritaka Suzuki"
+  },
+  "R0145": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0146": {
+    "Left": "Community Management",
+    "Center": "",
+    "Right": "Keita Sato"
+  },
+  "R0147": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0148": {
+    "Left": "Special Thanks",
+    "Center": "",
+    "Right": "Tetsuya Watanabe"
+  },
+  "R0149": {
+    "Left": "",
+    "Center": "",
+    "Right": "Takashi Watanabe"
+  },
+  "R0150": {
+    "Left": "",
+    "Center": "",
+    "Right": "Shota Morisada"
+  },
+  "R0151": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0152": {
+    "Left": "Executive Producer",
+    "Center": "",
+    "Right": "Ryu Nanasawa"
+  },
+  "R0153": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0154": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0155": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0156": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0157": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0158": {
+    "Left": "",
+    "Center": "PRODUCER & DIRECTOR",
+    "Right": ""
+  },
+  "R0159": {
+    "Left": "",
+    "Center": "WHO YOU(Fuyuki Hayashi)",
+    "Right": ""
+  },
+  "R0160": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0161": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0162": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0163": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0164": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0165": {
+    "Left": "",
+    "Center": "アライアンス・アーツのロゴ",
+    "Right": ""
+  },
+  "R0166": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0167": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0168": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0169": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0170": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0171": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0172": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0173": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0174": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0175": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0176": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0177": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0178": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0179": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0180": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0181": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0182": {
+    "Left": "",
+    "Center": "",
+    "Right": ""
+  },
+  "R0183": {
+    "Left": "",
+    "Center": "CHEERS, DARLING!",
+    "Right": ""
+  }
+}

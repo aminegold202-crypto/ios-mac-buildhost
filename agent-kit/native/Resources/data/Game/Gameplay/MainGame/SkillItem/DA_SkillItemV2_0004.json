@@ -1,0 +1,58 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 4,
+  "ItemName": "Demon's Blessing",
+  "Icon": "T_CARD_I_01_Demonblessing_090_LEVEL1",
+  "DescriptionImage": "T_BOTTLE_I_01_Mamontreau_090",
+  "RequiredAlcohol": 10,
+  "RankRequiredAlcohol": [
+    10,
+    22,
+    34,
+    46
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Demonblessing_090_LEVEL1",
+        "T_CARD_I_01_Demonblessing_090_LEVEL2",
+        "T_CARD_I_01_Demonblessing_090_LEVEL3",
+        "T_CARD_I_01_Demonblessing_090_LEVEL4"
+      ],
+      "SkillName": "Demon's Blessing",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_MultiplyAlcohol_C_1"
+          ],
+          "SkillDescriptionMain": "Pray to the demon.\nDoubles the ABV of one glass of your choice."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_MultiplyAlcohol_C_2"
+          ],
+          "SkillDescriptionMain": "Pray to the demon.\nTriples the ABV of one glass of your choice."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_MultiplyAlcohol_C_3"
+          ],
+          "SkillDescriptionMain": "Pray to the demon.\nQuadruples the ABV of one glass of your choice."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlass_MultiplyAlcohol_C_0"
+          ],
+          "SkillDescriptionMain": "Pray to the demon.\nQuintuples the ABV of one glass of your choice."
+        }
+      },
+      "SkillVideo": "T_PLAYER_PRAY_A",
+      "SkillScript": "CS_Trick_DemonBlessing",
+      "ReactionScript": "CS_Trick_DemonBlessing_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

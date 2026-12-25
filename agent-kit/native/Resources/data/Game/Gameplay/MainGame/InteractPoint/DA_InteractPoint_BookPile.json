@@ -1,0 +1,6 @@
+{
+  "type": "BCS_InteractPointDataAsset",
+  "SpotID": "BookPile",
+  "Script": "CS_Search_Tips",
+  "AppearOn": 0
+}

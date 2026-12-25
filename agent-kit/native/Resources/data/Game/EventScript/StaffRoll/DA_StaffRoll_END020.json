@@ -1,0 +1,199 @@
+{
+  "type": "BCS_StaffRollDataAsset",
+  "Entries": [
+    {
+      "Type": 0,
+      "Text": "PUKEY GODDESS SHOT TRICK"
+    },
+    {
+      "Type": "Space",
+      "Text": ""
+    },
+    {
+      "Type": "Role",
+      "Text": "STAFF ROLL (TEMP)"
+    },
+    {
+      "Type": "Name",
+      "Text": "スタッフロール（仮）"
+    },
+    {
+      "Type": "Space",
+      "Text": ""
+    },
+    {
+      "Type": "Role",
+      "Text": "Planning"
+    },
+    {
+      "Type": "Name",
+      "Text": "TBD"
+    },
+    {
+      "Type": "Space",
+      "Text": ""
+    },
+    {
+      "Type": "Role",
+      "Text": "Programming"
+    },
+    {
+      "Type": "Name",
+      "Text": "TBD"
+    },
+    {
+      "Type": "Space",
+      "Text": ""
+    },
+    {
+      "Type": "Role",
+      "Text": "Art"
+    },
+    {
+      "Type": "Name",
+      "Text": "TBD"
+    },
+    {
+      "Type": "Space",
+      "Text": ""
+    },
+    {
+      "Type": "Role",
+      "Text": "Sound"
+    },
+    {
+      "Type": "Name",
+      "Text": "TBD"
+    },
+    {
+      "Type": "Space",
+      "Text": ""
+    },
+    {
+      "Type": "Space",
+      "Text": ""
+    },
+    {
+      "Type": "Name",
+      "Text": "©Alliance Arts Inc."
+    }
+  ],
+  "FontObject": "Font_Main",
+  "LineSpacing": 10.0,
+  "RowsTable": "DT_StaffRoll_Ending",
+  "HeadingStyle": {
+    "FontSize": 44
+  },
+  "RoleStyle": {
+    "FontSize": 26
+  },
+  "NameStyle": {
+    "FontSize": 32
+  },
+  "CenterOverrides": [
+    {
+      "Text": "DEMON'S SHOT",
+      "bUseImage": 0,
+      "Image": 0,
+      "ImageSize": null,
+      "Style": {
+        "FontSize": 40,
+        "Color": {
+          "R": 1.0,
+          "G": 0.85,
+          "B": 0.6,
+          "A": 1.0
+        },
+        "Typeface": null,
+        "LetterSpacing": 0
+      },
+      "ExtraSpaceAbove": 0,
+      "ExtraSpaceBelow": 0
+    },
+    {
+      "Text": "PRODUCER & DIRECTOR",
+      "bUseImage": 0,
+      "Image": 0,
+      "ImageSize": null,
+      "Style": {
+        "FontSize": 26,
+        "Color": {
+          "R": 0.8,
+          "G": 0.75,
+          "B": 0.7,
+          "A": 1.0
+        },
+        "Typeface": null,
+        "LetterSpacing": 0
+      },
+      "ExtraSpaceAbove": 0,
+      "ExtraSpaceBelow": 0
+    },
+    {
+      "Text": "WHO YOU(Fuyuki Hayashi)",
+      "bUseImage": 0,
+      "Image": 0,
+      "ImageSize": null,
+      "Style": {
+        "FontSize": 48,
+        "Color": {
+          "R": 1.0,
+          "G": 1.0,
+          "B": 1.0,
+          "A": 1.0
+        },
+        "Typeface": null,
+        "LetterSpacing": 0
+      },
+      "ExtraSpaceAbove": 0,
+      "ExtraSpaceBelow": 0
+    },
+    {
+      "Text": "アライアンス・アーツのロゴ",
+      "bUseImage": true,
+      "Image": "AA_logo",
+      "ImageSize": {
+        "X": 543.330017,
+        "Y": 160.0
+      },
+      "Style": {
+        "FontSize": 40,
+        "Color": {
+          "R": 1.0,
+          "G": 1.0,
+          "B": 1.0,
+          "A": 1.0
+        },
+        "Typeface": null,
+        "LetterSpacing": 0
+      },
+      "ExtraSpaceAbove": 0,
+      "ExtraSpaceBelow": 0
+    },
+    {
+      "Text": "CHEERS, DARLING!",
+      "bUseImage": 0,
+      "Image": 0,
+      "ImageSize": null,
+      "Style": {
+        "FontSize": 64,
+        "Color": {
+          "R": 1.0,
+          "G": 1.0,
+          "B": 1.0,
+          "A": 1.0
+        },
+        "Typeface": null,
+        "LetterSpacing": 0
+      },
+      "ExtraSpaceAbove": 0,
+      "ExtraSpaceBelow": 0
+    }
+  ],
+  "BlankRowHeight": 32.0,
+  "MaxConsecutiveBlankRows": 30,
+  "TargetDurationSeconds": 115.900002,
+  "ScrollSpeed": 245.0,
+  "EndHoldSeconds": 3.0,
+  "SkipButtonClass": "WB_Common_SkipButton_C"
+}

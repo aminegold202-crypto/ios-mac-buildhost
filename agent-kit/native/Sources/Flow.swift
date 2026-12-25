@@ -359,8 +359,7 @@ final class StageVC: UIViewController {
         current = tree
         tree.show("Overlay_Challenge", false)
         tree.show("Button_Challenge", false)
-        // video title card reads "Ver.1.0.0" (pack text table SYS_VERSION_000 is "Ver.1.0.2")
-        tree.setText("Version", "Ver.1.0.0")
+        tree.setText("Version", sysT("SYS_VERSION_000"))
         tree.setText("©Alliance Arts Inc.", sysT("SYS_COPYRIGHT"))
         if let cv = tree.find("©Alliance Arts Inc.") {
             var f = asDict(cv.node.props["Font"]) ?? [:]

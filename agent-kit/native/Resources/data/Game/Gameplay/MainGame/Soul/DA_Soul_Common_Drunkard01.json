@@ -1,0 +1,14 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_COMMON_DRUNKARD01",
+  "SoulName": "Drunkard's Soul",
+  "DescriptionMain": "If you... want power,\nadmit the sin of drowning in drink and confess...",
+  "DescriptionSub": "For the next round only, your max intoxication will be increased by 6.",
+  "AcceptDescription": "You who drown in drink. In light of that weakness... I'll entrust my soul to you.\nDrink it down in one breath... Bleeeurgh.",
+  "IconFlipbook": "PF_GHOST_A",
+  "MenuIconFlipbook": "PF_GHOST_A_Menu",
+  "RequiredCoin": 50,
+  "NextRoundEffect": {
+    "AlcoholMaxBonus": 6
+  }
+}

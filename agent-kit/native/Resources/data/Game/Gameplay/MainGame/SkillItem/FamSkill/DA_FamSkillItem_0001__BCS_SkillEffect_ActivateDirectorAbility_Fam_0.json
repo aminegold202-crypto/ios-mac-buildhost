@@ -1,0 +1,5 @@
+{
+  "type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+  "FamAbilityClass": "Bacchus/BCS_FamSkillAbility_MultiplyGlassAlcohol",
+  "EventMagnitude": 2.0
+}

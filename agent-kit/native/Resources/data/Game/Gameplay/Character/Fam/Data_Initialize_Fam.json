@@ -1,0 +1,9 @@
+{
+  "type": "BCS_DrinkerDataAsset",
+  "AlcoholMax": 13,
+  "LevelUpThreshold": 4,
+  "LevelUpThresholdOffset": {
+    "Min": 1,
+    "Max": 2
+  }
+}

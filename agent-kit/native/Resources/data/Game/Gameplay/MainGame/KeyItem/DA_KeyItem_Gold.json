@@ -1,0 +1,8 @@
+{
+  "type": "BCS_KeyItemDataAsset",
+  "KeyItemID": "KEY_GOLD",
+  "KeyItemName": "Golden Key",
+  "Description": "Key of Absolution. Opens and closes Hell.",
+  "Icon": "Skillcard_GoldKey_KARI",
+  "DisplaySpotID": "KeyItemSpot01"
+}

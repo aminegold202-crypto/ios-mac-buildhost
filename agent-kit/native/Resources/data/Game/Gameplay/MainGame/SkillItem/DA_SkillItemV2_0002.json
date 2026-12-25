@@ -1,0 +1,63 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "SkillItemID": 2,
+  "ItemName": "Double-Fist",
+  "Icon": "T_CARD_I_00_Twohand_020_LEVEL1",
+  "DescriptionImage": "T_GLASS_A_TYPEA_SELECT_0008",
+  "DescriptionImageScale": 0.68,
+  "RandomDrawRate": 20,
+  "HandCountDrawDecay": 0.7,
+  "RequiredAlcohol": 2,
+  "RankRequiredAlcohol": [
+    2,
+    14,
+    26,
+    38
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_00_Twohand_020_LEVEL1",
+        "T_CARD_I_00_Twohand_020_LEVEL2",
+        "T_CARD_I_00_Twohand_020_LEVEL3",
+        "T_CARD_I_00_Twohand_020_LEVEL4"
+      ],
+      "SkillName": "Double-Fist",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": true,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_C_1"
+          ],
+          "SkillDescriptionMain": "Choose two glasses to drink.\nUsing this card will immediately start the glass selection phase."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_C_2",
+            "BP_SkillEffect_ReduceAlcoholResult_C_1"
+          ],
+          "SkillDescriptionMain": "Choose two glasses to drink. 10% chance to halve your intoxication gain from them.\nUsing this card will immediately start the glass selection phase."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_C_3",
+            "BP_SkillEffect_ReduceAlcoholResult_C_2"
+          ],
+          "SkillDescriptionMain": "Choose two glasses to drink. 25% chance to halve your intoxication gain from them.\nUsing this card will immediately start the glass selection phase."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_SelectGlassTwice_C_0",
+            "BP_SkillEffect_ReduceAlcoholResult_C_0"
+          ],
+          "SkillDescriptionMain": "Choose two glasses to drink. 50% chance to halve your intoxication gain from them.\nUsing this card will immediately start the glass selection phase."
+        }
+      },
+      "SkillVideo": "T_PLAYER_TWOHAND_A",
+      "SkillScript": "CS_Trick_TwoHand",
+      "ReactionScript": "CS_Trick_TwoHand_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

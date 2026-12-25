@@ -1,0 +1,62 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 9,
+  "ItemName": "Pukey Kiss",
+  "Icon": "T_CARD_I_01_Pukeykiss_070_LEVEL1",
+  "DescriptionImage": "T_BOTTLE_I_01_Asmoretto_070",
+  "RankRequiredAlcohol": [
+    -4,
+    -3,
+    -2,
+    -1
+  ],
+  "RankRequiredAlcoholMode": "OffsetFromAlcoholMax",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Pukeykiss_070_LEVEL1",
+        "T_CARD_I_01_Pukeykiss_070_LEVEL2",
+        "T_CARD_I_01_Pukeykiss_070_LEVEL3",
+        "T_CARD_I_01_Pukeykiss_070_LEVEL4"
+      ],
+      "SkillName": "Pukey Kiss",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": true,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_GiveDeltaAlcohol_C_1",
+            "BP_SkillEffect_ClearCards_C_1"
+          ],
+          "SkillDescriptionMain": "Shifts this turn's intoxication gain onto Femme Soule and moves straight to glass selection; after the next draw, your hand will be empty."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_GiveDeltaAlcohol_C_2",
+            "BP_SkillEffect_ClearCards_C_2"
+          ],
+          "SkillDescriptionMain": "Shifts this turn's intoxication gain onto Femme Soule and moves straight to glass selection; after the next draw, your hand will hold only 1 Check."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_GiveDeltaAlcohol_C_3",
+            "BP_SkillEffect_ClearCards_C_4"
+          ],
+          "SkillDescriptionMain": "Shifts this turn's intoxication gain onto Femme Soule and moves straight to glass selection; after the next draw, your hand will hold only 2 Checks."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_GiveDeltaAlcohol_C_0",
+            "BP_SkillEffect_ClearCards_C_3"
+          ],
+          "SkillDescriptionMain": "Shifts this turn's intoxication gain onto Femme Soule and moves straight to glass selection; after the next draw, your hand will hold only 3 Checks."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": "CS_Battle_Trick_PukeyKiss_AfterCheer"
+    }
+  }
+}

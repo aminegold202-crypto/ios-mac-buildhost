@@ -1,0 +1,76 @@
+{
+  "type": "BCS_GameLevelDataAsset",
+  "Rounds": [
+    {
+      "InternalLevel": 0,
+      "FamTableLevel": 0,
+      "FamAlcoholMax": 6,
+      "RerollCostBaseOverride": 0
+    },
+    {
+      "InternalLevel": 0,
+      "FamTableLevel": 0,
+      "FamAlcoholMax": 12,
+      "RerollCostBaseOverride": 0
+    },
+    {
+      "InternalLevel": 0,
+      "FamTableLevel": 0,
+      "FamAlcoholMax": 18,
+      "RerollCostBaseOverride": 0
+    }
+  ],
+  "AdvanceCondition": {
+    "bEnabled": true,
+    "RequiredKeyItems": [
+      "DA_KeyItem_Silver (Silver Key)"
+    ]
+  },
+  "BattleBGMByAlcohol": [
+    {
+      "MinAlcohol": 0,
+      "Sound": "bgm020-1"
+    },
+    {
+      "MinAlcohol": 7,
+      "Sound": "bgm020-2"
+    },
+    {
+      "MinAlcohol": 14,
+      "Sound": "bgm020-4"
+    }
+  ],
+  "SearchBGM": "bgm070",
+  "FamSkillItems": [
+    {
+      "SkillItem": "DA_FamSkillItem_0001 (Double)",
+      "Weight": 2.0,
+      "WeightScaling": 0,
+      "ChangeCost": 100
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0003 (Water Chaser)",
+      "Weight": 0.5,
+      "WeightScaling": 0,
+      "ChangeCost": 50
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0004 (Hellspirytus)",
+      "Weight": 2.0,
+      "WeightScaling": 0,
+      "ChangeCost": 100
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0005 (Inferno Seven)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 50
+    },
+    {
+      "SkillItem": "DA_FamSkillItem_0007 (Chaos Trick)",
+      "Weight": 1.0,
+      "WeightScaling": 0,
+      "ChangeCost": 100
+    }
+  ]
+}

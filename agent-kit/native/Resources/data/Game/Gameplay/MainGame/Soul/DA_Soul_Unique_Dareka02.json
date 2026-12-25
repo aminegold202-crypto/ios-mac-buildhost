@@ -1,0 +1,27 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_DAREKA02",
+  "Category": 0,
+  "SoulName": "Lost Soul Ⅱ",
+  "DescriptionMain": "(If you desire power,\nconfess the sin eating away at your soul.)",
+  "DescriptionSub": "The \"Check,\" \"Double-Fist,\" and \"Cool Off\" Drunken Deception cards will be enhanced, and their Lv. 3 effects become available once your intoxication is high enough.",
+  "AcceptDescription": "(You who are cursed by sin. To take back your power,\ndrink this soul down in one breath.)",
+  "IconFlipbook": "PF_GHOST_A_01_NormalTrick",
+  "MenuIconFlipbook": "PF_GHOST_A_01_NormalTrick_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 10,
+  "DrawSeriesID": "Dareka",
+  "AppearCondition": {
+    "RequiredSoulIDs": [
+      "SOULS_UNIQUE_DAREKA01"
+    ]
+  },
+  "AcquireEffect": {
+    "RankUpSkillItems": [
+      "DA_SkillItemV2_0001 (Check)",
+      "DA_SkillItemV2_0002 (Double-Fist)",
+      "DA_SkillItemV2_0003 (Cool Off)"
+    ],
+    "RankUpTo": 2
+  }
+}

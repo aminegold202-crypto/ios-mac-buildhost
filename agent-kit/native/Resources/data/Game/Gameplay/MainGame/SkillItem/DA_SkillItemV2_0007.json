@@ -1,0 +1,58 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsSpecial": true,
+  "SkillItemID": 7,
+  "ItemName": "Doping",
+  "Icon": "T_CARD_I_01_Doping_110_LEVEL1",
+  "DescriptionImage": "T_BOTTLE_I_01_Beelzebourbon_110",
+  "RequiredAlcohol": 1,
+  "RankRequiredAlcohol": [
+    1,
+    13,
+    25,
+    37
+  ],
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "T_CARD_I_01_Doping_110_LEVEL1",
+        "T_CARD_I_01_Doping_110_LEVEL2",
+        "T_CARD_I_01_Doping_110_LEVEL3",
+        "T_CARD_I_01_Doping_110_LEVEL4"
+      ],
+      "SkillName": "Doping",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddDrawCardByAlcoh_C_1"
+          ],
+          "SkillDescriptionMain": "Draw a \"Demon's Liver Lv. 1\" for each glass you've drunk.\nEach \"Demon's Liver Lv. 1\" reduces intoxication gain by 1."
+        },
+        "1": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddDrawCardByAlcoh_C_2"
+          ],
+          "SkillDescriptionMain": "Draw a \"Demon's Liver Lv. 2\" for each glass you've drunk.\nEach \"Demon's Liver Lv. 2\" reduces intoxication gain by 2."
+        },
+        "2": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddDrawCardByAlcoh_C_3"
+          ],
+          "SkillDescriptionMain": "Draw a \"Demon's Liver Lv. 3\" for each glass you've drunk.\nEach \"Demon's Liver Lv. 3\" reduces intoxication gain by 3."
+        },
+        "3": {
+          "SkillEffects": [
+            "BP_SkillEffect_AddDrawCardByAlcoh_C_0"
+          ],
+          "SkillDescriptionMain": "Draw a \"Demon's Liver Lv. MAX\" for each glass you've drunk.\nEach \"Demon's Liver Lv. MAX\" reduces intoxication gain by 4."
+        }
+      },
+      "SkillVideo": "T_PLAYER_DOPING_A",
+      "SkillScript": "CS_Trick_Doping",
+      "ReactionScript": "CS_Trick_Doping_Reaction",
+      "AfterCheerScript": 0
+    }
+  }
+}

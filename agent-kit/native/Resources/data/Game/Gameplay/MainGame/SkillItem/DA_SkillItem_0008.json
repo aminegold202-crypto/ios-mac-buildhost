@@ -1,0 +1,32 @@
+{
+  "type": "BCS_SkillItemDataAsset",
+  "bIsEnabled": 0,
+  "bIsSpecial": true,
+  "SkillItemID": 8,
+  "ItemName": "ファムの鍵",
+  "Icon": "GUI_Item_KEY_FAMROOM_KARI",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [],
+      "SkillName": "何かの扉を開く",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {},
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    },
+    "Immediately": {
+      "Icons": [],
+      "SkillName": "",
+      "SkillType": 0,
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {},
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}

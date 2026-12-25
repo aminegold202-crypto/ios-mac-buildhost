@@ -1,0 +1,22 @@
+{
+  "type": "BCS_SoulDataAsset",
+  "SoulID": "SOULS_UNIQUE_ENVY01",
+  "Category": 0,
+  "SoulName": "Envious Soul Ⅰ",
+  "DescriptionMain": "If you want my power,\nplease admit the Sin of Envy and confess.",
+  "DescriptionSub": "Hell's liquor \"Leviavit\" can now show up in Russian roulette.\nAfter you drink it, you will obtain the \"Resetting Shot\" Drunken Deception card during the next draw phase.",
+  "AcceptDescription": "You who bear sin. For the sake of that sin, I'll entrust my soul to you.\nPlease, drink it down in one breath.",
+  "IconFlipbook": "PF_GHOST_A_01_SpecialTrick_100",
+  "MenuIconFlipbook": "PF_GHOST_A_01_SpecialTrick_100_Menu",
+  "RequiredCoin": 50,
+  "DrawWeight": 5,
+  "DrawSeriesID": "Envy",
+  "AppearCondition": {
+    "RequiredUnlockedSpecialDrinkCount": 4
+  },
+  "AcquireEffect": {
+    "UnlockDrinks": [
+      "DA_Drink_0100 (Leviavit)"
+    ]
+  }
+}

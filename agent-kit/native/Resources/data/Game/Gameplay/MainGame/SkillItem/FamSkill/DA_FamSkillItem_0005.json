@@ -1,0 +1,36 @@
+{
+  "type": "BCS_FamSkillItemDataAsset",
+  "RequiredUnlockedSpecialDrinkCount": 1,
+  "bIsEnabled": 0,
+  "SkillItemID": 5,
+  "ItemName": "Inferno Seven",
+  "Icon": "RuleIcon_05",
+  "SkillDataMap": {
+    "ActiveSkill": {
+      "Icons": [
+        "RuleIcon_05",
+        "RuleIcon_05",
+        "RuleIcon_05"
+      ],
+      "SkillName": "Inferno Seven",
+      "SkillType": "ActiveSkill",
+      "bForceMoveToSelectGlass": 0,
+      "RankDataMap": {
+        "0": {
+          "SkillEffects": [
+            {
+              "_object": "BCS_SkillEffect_ActivateDirectorAbility_Fam_0",
+              "_type": "BCS_SkillEffect_ActivateDirectorAbility_Fam",
+              "FamAbilityClass": "GA_FamSkillEffect_InfernoSeven_C"
+            }
+          ],
+          "SkillDescriptionMain": "House Special drinks are twice as likely to show up."
+        }
+      },
+      "SkillVideo": 0,
+      "SkillScript": 0,
+      "ReactionScript": 0,
+      "AfterCheerScript": 0
+    }
+  }
+}
