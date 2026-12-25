@@ -16,7 +16,7 @@ on:
       model:
         description: "OpenCode model id (optional; free fallback models are tried automatically)"
         required: false
-        default: "deepseek-v4.1-flash-free"
+        default: "deepseek-v4.1-flash-free#max"
         type: string
 
 permissions:
@@ -145,7 +145,7 @@ jobs:
           DG_RESUMED: ${{ steps.prep.outputs.restored }}
         run: |
           set -euo pipefail
-          MODEL="${INPUT_MODEL:-deepseek-v4.1-flash-free}"
+          MODEL="${INPUT_MODEL:-deepseek-v4.1-flash-free#max}"
           echo "Agent: $AGENT_TITLE"
           echo "Workspace: $AGENT_DIR"
           python3 agent-kit/action_runner.py run \
