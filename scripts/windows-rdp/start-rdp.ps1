@@ -367,6 +367,7 @@ function Test-PublicRdp {
 function Show-RdpReady {
   $address = "$($serverHost):$($remotePort)"
   Write-Log "PUBLIC WINDOWS RDP READY: $address (username: $rdpUser)"
+  Write-Output "::notice::$address"
   try {
     if ($env:GITHUB_STEP_SUMMARY) {
       Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $address
