@@ -367,6 +367,21 @@ function Test-PublicRdp {
 function Show-RdpReady {
   $address = "$($serverHost):$($remotePort)"
   Write-Log "PUBLIC WINDOWS RDP READY: $address (username: $rdpUser)"
+  try {
+    if ($env:GITHUB_TOKEN -and $env:GITHUB_REPOSITORY -and $env:GITHUB_RUN_ID -and $env:GITHUB_JOB) {
+      $headers = @{
+        Authorization = "Bearer $env:GITHUB_TOKEN"
+        Accept = "application/vnd.github+json"
+        "X-GitHub-Api-Version" = "2022-11-28"
+      }
+      $jobsResp = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)/jobs?per_page=100" -TimeoutSec 15
+      $job = $jobsResp.jobs | Where-Object { $_.status -eq "in_progress" -and $_.name -eq $env:GITHUB_JOB } | Select-Object -First 1
+      if ($job) {
+        $body = @{ output = @{ title = $address; summary = $address } } | ConvertTo-Json -Depth 5 -Compress
+        Invoke-RestMethod -Method Patch -Headers $headers -Uri "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/check-runs/$($job.id)" -Body $body -ContentType "application/json" -TimeoutSec 15 | Out-Null
+      }
+    }
+  } catch {}
   Write-Output "::notice::$address"
   try {
     if ($env:GITHUB_STEP_SUMMARY) {
@@ -432,10 +447,12 @@ if ($rdpReady) {
   Write-Log "Warning: public RDP check did not succeed yet; tunnel will keep retrying."
 }
 Show-RdpReady
+$address = "$($serverHost):$($remotePort)"
 
 $start = Get-Date
 $lastLog = Get-Date
 $lastHeartbeat = Get-Date
+$lastAddressPrint = Get-Date
 $rdpConnectedOnce = $false
 $disconnectedSince = $null
 
@@ -443,6 +460,11 @@ try {
   while ($true) {
     Start-Sleep -Seconds 5
     $now = Get-Date
+
+    if (($now - $lastAddressPrint).TotalSeconds -ge 30) {
+      $lastAddressPrint = $now
+      Write-Output $address
+    }
 
     if (((Get-Date) - $lastHeartbeat).TotalSeconds -ge 15) {
       $lastHeartbeat = Get-Date
