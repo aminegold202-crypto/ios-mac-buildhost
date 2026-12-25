@@ -57,6 +57,10 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/windows-rdp/configure-rea.ps1
 
+      - name: Install agent skills, memory and project kit
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit"
+
       - name: Enable RDP and start OpenPort tunnel
         shell: pwsh
         run: pwsh -NoProfile -File scripts/windows-rdp/start-rdp.ps1
