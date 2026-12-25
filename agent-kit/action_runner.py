@@ -264,10 +264,10 @@ def cmd_run(args):
     work = Path(args.workspace).resolve()
     report = args.report
     title = args.title
-    primary = (args.model or "deepseek-v4.1-flash-free").strip()
+    primary = (args.model or "deepseek-v4.1-flash-free#max").strip()
     if "/" in primary:
         primary = primary.split("/", 1)[1]
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", primary):
+    if not re.fullmatch(r"[A-Za-z0-9._#-]+", primary):
         print(f"ERROR: invalid model name: {args.model!r}", file=sys.stderr)
         return 2
     models = [primary]
@@ -463,7 +463,7 @@ def main():
     r.add_argument("--workspace", required=True)
     r.add_argument("--title", required=True)
     r.add_argument("--report", required=True)
-    r.add_argument("--model", default="deepseek-v4.1-flash-free")
+    r.add_argument("--model", default="deepseek-v4.1-flash-free#max")
     args = ap.parse_args()
     if args.cmd == "prepare":
         return cmd_prepare(args)
