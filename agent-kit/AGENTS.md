@@ -14,11 +14,21 @@ skills and context so you can act like it.
    - `session-continuity/SKILL.md`
    - `task-progress/SKILL.md` (rules only — **do not edit task files**)
    - `user-instructions-first/SKILL.md`
+   - `monitor-agents/SKILL.md` (fleet task ownership, no duplicate units, Mac verification,
+     source-merge and task4 update rules)
 4. Read relevant `context/` references: `v12-unit-plan.md`, `v12-delta-evidence.md`,
    `v12-inventory.md`, `v12-settings-ui-notes.md`, `u15_audit.md`, `release_notes.md`,
    `evidence-ledger.md`, `validate_ipa.sh`.
 
 ## Rules
+- **Unique task ownership (binding, 2026-12-25 user correction):** one unit has exactly one
+  owner at a time. Never start a unit that another agent is working on, has queued, or has
+  already completed (including Mac verification runs and their checkpoints). Backup/duplicate
+  assignments waste agents and tokens; if no unassigned unit exists, stay idle with an empty
+  queue. If your task assignment duplicates another agent's unit, stop and report the conflict
+  instead of editing sources. Main agent owns progress acceptance and merges; agent reports are
+  not accepted units until Mac compile/simulator/device acceptance evidence exists.
+  See `skills/monitor-agents/SKILL.md`.
 - Obey the user's explicit instructions literally. If the user says stop/cancel/pause/don't,
   stop immediately.
 - **Work ONLY inside your assigned workspace directory.** Never modify other agents' workspace

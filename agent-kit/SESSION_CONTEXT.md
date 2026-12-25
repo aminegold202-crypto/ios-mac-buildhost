@@ -18,7 +18,15 @@ Snapshot as of **2026-12-25 ~19:30 UTC**. Read this before starting your task.
     `username`, `password`. Each run restores its `agent-<n>` checkpoint from release
     `agent-state`, starts the OpenCode service/watchdog, and publishes only addresses.
   - `agent.yml` — Mac (`macos-26-intel`) verification workflow for the full build workspace.
-    **At snapshot time no Windows or Mac run is live.**
+    One run per unit at a time; restores that unit agent's latest checkpoint on re-dispatch
+    (`a15`=U15, `a16`=U16, `a17`=U17, `a03`=U13, `a18`=U18, `a19`=U19, `a20`=U20).
+    Live Windows/Mac run state: `/var/jb/var/mobile/stats.txt` + memory `ACTIVE_TASK.md`.
+- **Task ownership (binding 2026-12-25):** one unit has exactly one owner at a time — never
+  assign/queue a unit another agent is working on, has queued, or has completed (including
+  Mac verification runs). Idle agents stay idle with empty queues; no duplicate/backup units.
+  See `skills/monitor-agents/SKILL.md`. Agents' source edits are merged into the phone source
+  by the main agent (`Sources/` + repo `agent-kit/native/Sources`); Windows-only reports are
+  static evidence, not accepted units until Mac compile/simulator/device evidence passes.
 - **Agent workspace on Windows RDP:** `C:\agent-kit` (kit + staged `Sources/`, `Resources/text|wb|data`,
   `Info.plist`, `build.sh`, `package.sh`). Reports go in `C:\agent-kit\<REPORT>.md`.
 - **OpenCode model:** `opencode/deepseek-v4.1-flash-free#high` (variant `#high` everywhere, not

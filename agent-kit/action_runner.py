@@ -51,8 +51,10 @@ AGENTS = {
 
 UNIT_TO_AGENT = {"13": 1, "14": 2, "15": 8, "16": 3, "17": 4, "18": 5, "19": 6, "20": 7}
 
-FALLBACK_MODELS = ["flint-v1.1-free#high", "iceman-free#high", "nemotron-3.5-lightning-free#high",
-                   "deepseek-v4.1-flash-free#high"]
+# Only specify a variant suffix for models whose provider actually exposes it.
+# deepseek-v4.1-flash-free supports #high (the required primary variant). The other free
+# models reject "#high" with "Variant unavailable", so keep them variant-less as fallbacks.
+FALLBACK_MODELS = ["flint-v1.1-free", "iceman-free", "nemotron-3.5-lightning-free"]
 
 
 def log(msg):
