@@ -1009,7 +1009,7 @@ enum HandAnim {
 
 // MARK: - WBTreeView
 
-final class WBTreeView: UIView {
+final class WBTreeView: UIView, DGRemoteTouchable {
     let screenName: String
     var rootView: WBNodeView!
     var rootAnims: [String: JObj] = [:]

@@ -1,7 +1,7 @@
 import UIKit
 import simd
 
-final class TouchCatcher: UIView {
+final class TouchCatcher: UIView, DGRemoteTouchable {
     var onTap: ((CGPoint) -> Void)?
     var onMove: ((CGPoint) -> Void)?
     override init(frame: CGRect) { super.init(frame: frame); backgroundColor = .clear; isUserInteractionEnabled = true }

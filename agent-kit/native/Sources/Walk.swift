@@ -79,7 +79,7 @@ final class WalkGrid {
 
 // MARK: - First-person walk controller (original ADGWalker: capsule 34/90, eye +90, speed 280, accel 2048)
 
-final class BarWalkController: UIView {
+final class BarWalkController: UIView, DGRemoteTouchable {
     static let capsuleRadius: Float = 34
     static let halfHeight: Float = 90
     static let eyeUp: Float = 90

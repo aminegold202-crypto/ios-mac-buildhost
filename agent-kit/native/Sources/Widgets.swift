@@ -312,7 +312,7 @@ struct HandSpec {
     var titleDy: CGFloat = 0
 }
 
-final class HandsOverlay: UIView {
+final class HandsOverlay: UIView, DGRemoteTouchable {
     var left: HandSpec?
     var right: HandSpec?
     var leftHandRect: CGRect = .zero
@@ -396,7 +396,7 @@ final class HandsOverlay: UIView {
 
 // MARK: - Button plate (simple sketchy button used for "Choose" etc.)
 
-final class StoryButton: UIView {
+final class StoryButton: UIView, DGRemoteTouchable {
     var title: String = ""
     var fontSize: CGFloat = 34
     var fill = UIColor(white: 0.16, alpha: 0.88)
