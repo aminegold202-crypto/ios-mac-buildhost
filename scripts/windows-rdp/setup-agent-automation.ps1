@@ -152,7 +152,33 @@ function Set-FullOpenCodePermissions {
   return $true
 }
 
+function Set-AutoAcceptCliConfig {
+  param([string]$ConfigPath)
+  $dir = Split-Path -Parent $ConfigPath
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  $doc = $null
+  if (Test-Path -LiteralPath $ConfigPath) {
+    try { $doc = Get-Content -Raw -LiteralPath $ConfigPath -ErrorAction Stop | ConvertFrom-Json } catch { $doc = $null }
+  }
+  if (-not $doc) { $doc = New-Object psobject }
+  if (-not $doc.PSObject.Properties['$schema']) {
+    Set-Prop $doc '$schema' 'https://opencode.ai/v2/cli.json'
+  }
+  $session = $null
+  if ($doc.PSObject.Properties['session'] -and $doc.session) {
+    $session = $doc.session
+  } else {
+    $session = New-Object psobject
+    Set-Prop $doc 'session' $session
+  }
+  Set-Prop $session 'permissions' 'autoaccept'
+  $json = $doc | ConvertTo-Json -Depth 50
+  [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 Set-FullOpenCodePermissions -ConfigPath (Join-Path $programDataDir "opencode.json") | Out-Null
+Set-AutoAcceptCliConfig -ConfigPath (Join-Path $programDataDir "cli.json")
+Set-AutoAcceptCliConfig -ConfigPath (Join-Path $env:USERPROFILE ".config\opencode\cli.json")
 $userConfigs = @()
 $userConfigs += (Join-Path $env:USERPROFILE ".config\opencode\opencode.json")
 if (Test-Path -LiteralPath "C:\Users\RDP") {
@@ -162,6 +188,7 @@ if (Test-Path -LiteralPath ("C:\Users\" + $RdpUser)) {
   $userConfigs += ("C:\Users\" + $RdpUser + "\.config\opencode\opencode.json")
 }
 foreach ($cfg in @($userConfigs | Select-Object -Unique)) {
+  Set-AutoAcceptCliConfig -ConfigPath (Join-Path (Split-Path -Parent $cfg) "cli.json")
   if (Test-Path -LiteralPath $cfg) {
     Set-FullOpenCodePermissions -ConfigPath $cfg | Out-Null
   }

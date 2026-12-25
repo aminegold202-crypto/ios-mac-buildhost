@@ -140,8 +140,12 @@ function Update-OpenCodeCliConfig {
 $sourceKit = Resolve-KitDir -Requested $KitDir -Repository $Repo -Branch $Ref
 Write-Host "Installing agent kit from $sourceKit ..."
 
-if (Test-Path -LiteralPath $kitDest) { Remove-Item -LiteralPath $kitDest -Recurse -Force }
-Copy-Item -LiteralPath $sourceKit -Destination $kitDest -Recurse -Force
+if (-not (Test-Path -LiteralPath $kitDest)) {
+  Copy-Item -LiteralPath $sourceKit -Destination $kitDest -Recurse -Force
+} else {
+  # robocopy mirror avoids failing when the kit directory is in use (e.g. OpenCode cwd).
+  Copy-TreeMirror -Source $sourceKit -Destination $kitDest
+}
 try { & icacls.exe $kitDest /grant "*S-1-5-11:(OI)(CI)M" /T /Q | Out-Null } catch {}
 
 New-Item -ItemType Directory -Force -Path $programDataDir, $toolsDir | Out-Null
