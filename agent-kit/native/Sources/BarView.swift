@@ -217,7 +217,8 @@ final class BarStageView: MTKView, MTKViewDelegate {
 
     private var lastTime: CFTimeInterval = 0
     /// UDGGameMenu pause (SetGamePaused): keep drawing the frozen scene (no elapsed/tween advance).
-    var paused = false
+    /// Named dgPaused (not `paused`) to avoid clashing with MTKView.paused in the iOS 26 simulator SDK.
+    var dgPaused = false
     private var elapsed: Float = 0
     private var started = false
     private var loggedOnce = false
@@ -497,7 +498,7 @@ final class BarStageView: MTKView, MTKViewDelegate {
 
     func draw(in view: MTKView) {
         let now = CACurrentMediaTime()
-        var dt = paused ? 0 : Float(now - lastTime)
+        var dt = dgPaused ? 0 : Float(now - lastTime)
         lastTime = now
         if dt > 0.1 { dt = 0.1 }
         elapsed += dt
