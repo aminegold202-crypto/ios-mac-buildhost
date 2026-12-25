@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 $root = "C:\runner-tools"
-$npmPrefix = "$root\npm-global"
+$npmPrefix = "C:\npm\prefix"
 $logs = "$root\logs"
 $log = "$logs\rea-setup.log"
 $nodeDir = if (Test-Path "$root\node-dir.txt") { (Get-Content "$root\node-dir.txt" -Raw).Trim() } else { Split-Path -Parent (Get-Command node).Source }
