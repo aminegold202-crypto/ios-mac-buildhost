@@ -71,7 +71,7 @@ function Set-InstructionsEntry {
     Add-Member -InputObject $doc -NotePropertyName 'instructions' -NotePropertyValue $list
   }
   $json = $doc | ConvertTo-Json -Depth 100
-  [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+  [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
 }
 
 $sourceKit = Resolve-KitDir -Requested $KitDir -Repository $Repo -Branch $Ref
