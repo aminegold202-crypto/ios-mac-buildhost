@@ -34,6 +34,11 @@ $script:TaskCatalog = @{
   "U16" = @{ unit = "U16"; task = "U16_sim_verify_settings.md"; report = "U16_SIM_SETTINGS_VERIFY.md"; title = "Simulator verification - settings" }
   "U17" = @{ unit = "U17"; task = "U17_sim_verify_match_e2e.md"; report = "U17_SIM_MATCH_E2E.md"; title = "Simulator verification - match e2e" }
   "U20" = @{ unit = "U20"; task = "U20_final_audit_delivery.md"; report = "U20_FINAL_AUDIT.md"; title = "Final audit + delivery" }
+  "F01" = @{ unit = "F01"; task = "F01_famrule_gaps.md"; report = "F01_FAMRULE_GAPS.md"; title = "FamRule disclosure closure (post-20 follow-up)" }
+  "F02" = @{ unit = "F02"; task = "F02_bar_disclosures.md"; report = "F02_BAR_DISCLOSURES.md"; title = "Bar/souls disclosures (post-20 follow-up)" }
+  "F03" = @{ unit = "F03"; task = "F03_matchworld_vfx.md"; report = "F03_MATCHWORLD_VFX.md"; title = "MatchWorld special-effect gating (post-20 follow-up)" }
+  "F04" = @{ unit = "F04"; task = "F04_match_gaps.md"; report = "F04_MATCH_GAPS.md"; title = "Match widget gaps audit (post-20 follow-up)" }
+  "F05" = @{ unit = "F05"; task = "F05_final_audit_refresh.md"; report = "F05_FINAL_AUDIT_REFRESH.md"; title = "Final audit refresh (post-20 follow-up)" }
 }
 
 $script:AgentInitialTask = @{
