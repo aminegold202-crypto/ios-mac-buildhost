@@ -33,19 +33,131 @@ jobs:
           $npmPrefix = "C:\runner-tools\npm-global"
           New-Item -ItemType Directory -Force $npmPrefix | Out-Null
           npm config set prefix "$npmPrefix"
-          npm install -g @opencode/cli@latest
-          $opencode = Join-Path $npmPrefix "opencode.cmd"
-          if (-not (Test-Path $opencode)) {
-            throw "opencode.cmd not found under $npmPrefix"
+          npm config set "allow-scripts=@opencode/cli" --location=user
+          npm install -g "--allow-scripts=@opencode/cli" "@opencode/cli@latest"
+          if ($LASTEXITCODE -ne 0) { throw "npm install @opencode/cli failed (exit $LASTEXITCODE)" }
+          $nodeDir = Split-Path -Parent (Get-Command node).Source
+          Set-Content -Path "C:\runner-tools\node-dir.txt" -Value $nodeDir -Encoding ascii
+          $env:PATH = "$npmPrefix;$nodeDir;$env:PATH"
+          $opencode = $null
+          foreach ($candidate in @(
+            (Join-Path $npmPrefix "opencode.cmd"),
+            (Join-Path $npmPrefix "opencode.exe"),
+            (Join-Path $npmPrefix "opencode.ps1"),
+            (Join-Path $npmPrefix "opencode"),
+            (Join-Path $npmPrefix "node_modules\@opencode\cli\bin\opencode.exe")
+          )) {
+            if (Test-Path $candidate) { $opencode = $candidate; break }
+          }
+          if (-not $opencode) {
+            $cmd = Get-Command opencode -ErrorAction SilentlyContinue
+            if ($cmd) { $opencode = $cmd.Source }
+          }
+          if (-not $opencode) {
+            Get-ChildItem $npmPrefix -ErrorAction SilentlyContinue | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+            throw "opencode executable not found under $npmPrefix"
           }
           & $opencode --version
-          $nodeDir = Split-Path -Parent (Get-Command node).Source
+          if ($LASTEXITCODE -ne 0) { throw "opencode --version failed (exit $LASTEXITCODE)" }
           $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
           foreach ($p in @($nodeDir, $npmPrefix)) {
             if (($machinePath -split ';') -notcontains $p) { $machinePath = "$machinePath;$p" }
           }
           [Environment]::SetEnvironmentVariable("Path", $machinePath, "Machine")
           Write-Host "OpenCode CLI installed at $opencode (added Node and npm-global to machine PATH)."
+
+      - name: Configure REA for OpenCode
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $npmPrefix = "C:\runner-tools\npm-global"
+          $nodeDir = if (Test-Path "C:\runner-tools\node-dir.txt") { (Get-Content "C:\runner-tools\node-dir.txt" -Raw).Trim() } else { Split-Path -Parent (Get-Command node).Source }
+          $env:PATH = "$npmPrefix;$nodeDir;$env:PATH"
+
+          Write-Host "=== REA setup (opencode selected) ==="
+          $reaExit = 1
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            & npx.cmd -y rea-agents@latest setup --yes --client opencode --skill-client opencode 2>&1 | Tee-Object -FilePath "C:\runner-tools\logs\rea-setup.log" -Append
+            $reaExit = $LASTEXITCODE
+            if ($reaExit -eq 0) { break }
+            Write-Host "rea setup attempt $attempt failed (exit $reaExit); retrying..."
+            Start-Sleep -Seconds 5
+          }
+          if ($reaExit -ne 0) { throw "rea-agents setup failed (exit $reaExit)" }
+
+          function Normalize-ReaConfig {
+            param([string]$ConfigPath)
+            if (-not (Test-Path $ConfigPath)) { return $false }
+            try { $doc = Get-Content -Raw -Path $ConfigPath | ConvertFrom-Json -AsHashtable } catch { return $false }
+            if (-not ($doc -is [System.Collections.IDictionary])) { return $false }
+            if (-not $doc.ContainsKey("mcp") -or -not ($doc["mcp"] -is [System.Collections.IDictionary])) { $doc["mcp"] = @{} }
+            $mcp = $doc["mcp"]
+            $rea = $null
+            if ($mcp.ContainsKey("rea") -and ($mcp["rea"] -is [System.Collections.IDictionary])) {
+              $rea = $mcp["rea"]
+              $mcp.Remove("rea")
+            }
+            if (-not $mcp.ContainsKey("servers") -or -not ($mcp["servers"] -is [System.Collections.IDictionary])) { $mcp["servers"] = @{} }
+            $servers = $mcp["servers"]
+            if ($servers.ContainsKey("rea") -and ($servers["rea"] -is [System.Collections.IDictionary])) {
+              if (-not $rea) { $rea = $servers["rea"] }
+              elseif (-not [object]::ReferenceEquals($rea, $servers["rea"])) {
+                foreach ($k in @($servers["rea"].Keys)) { $rea[$k] = $servers["rea"][$k] }
+              }
+            }
+            if (-not $rea -or -not $rea.ContainsKey("command") -or -not $rea["command"] -or @($rea["command"]).Count -eq 0) { return $false }
+            $entry = [ordered]@{}
+            $entry["type"] = if ($rea.ContainsKey("type") -and $rea["type"]) { [string]$rea["type"] } else { "local" }
+            $cmdList = @()
+            foreach ($c in @($rea["command"])) { $cmdList += [string]$c }
+            $entry["command"] = $cmdList
+            $entry["protocol"] = if ($rea.ContainsKey("protocol") -and $rea["protocol"]) { [string]$rea["protocol"] } else { "legacy" }
+            foreach ($key in @("cwd", "environment")) {
+              if ($rea.ContainsKey($key) -and $rea[$key]) { $entry[$key] = $rea[$key] }
+            }
+            if (($rea.ContainsKey("enabled") -and $rea["enabled"] -eq $false) -or ($rea.ContainsKey("disabled") -and $rea["disabled"] -eq $true)) { $entry["disabled"] = $true }
+            $servers["rea"] = $entry
+            if (-not $doc.ContainsKey('$schema')) { $doc['$schema'] = "https://opencode.ai/config.json" }
+            Set-Content -Path $ConfigPath -Value ($doc | ConvertTo-Json -Depth 100) -Encoding utf8
+            return $true
+          }
+
+          $configCandidates = @()
+          if ($env:OPENCODE_CONFIG) { $configCandidates += $env:OPENCODE_CONFIG }
+          if ($env:OPENCODE_CONFIG_DIR) { $configCandidates += (Join-Path $env:OPENCODE_CONFIG_DIR "opencode.json") }
+          $configCandidates += @(
+            (Join-Path $env:USERPROFILE ".config\opencode\opencode.json"),
+            (Join-Path $env:USERPROFILE ".config\opencode\opencode.jsonc"),
+            (Join-Path $env:APPDATA "opencode\opencode.json")
+          )
+          $configPath = $configCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $configPath) { throw "OpenCode config was not created by rea setup" }
+          $normalized = Normalize-ReaConfig -ConfigPath $configPath
+          Write-Host "OpenCode config: $configPath (normalized=$normalized)"
+          Get-Content -Raw -Path $configPath | Write-Host
+
+          $systemDir = "C:\ProgramData\opencode"
+          New-Item -ItemType Directory -Force -Path $systemDir | Out-Null
+          Copy-Item -Force -Path $configPath -Destination (Join-Path $systemDir "opencode.json")
+          $skillDest = Join-Path $systemDir "skills\reverse-engineer-anything"
+          New-Item -ItemType Directory -Force -Path $skillDest | Out-Null
+          $skillSources = @(
+            (Join-Path $env:USERPROFILE ".config\opencode\skills\reverse-engineer-anything"),
+            (Join-Path $env:USERPROFILE ".agents\skills\reverse-engineer-anything")
+          )
+          foreach ($src in $skillSources) {
+            if (Test-Path (Join-Path $src "SKILL.md")) {
+              Copy-Item -Recurse -Force -Path (Join-Path $src "*") -Destination $skillDest
+              Write-Host "Copied OpenCode skill from $src to $skillDest"
+              break
+            }
+          }
+          if (-not (Test-Path (Join-Path $skillDest "SKILL.md"))) {
+            Write-Host "WARN: reverse-engineer-anything skill copy not found; listing installed skills:"
+            foreach ($skillsRoot in @((Join-Path $env:USERPROFILE ".config\opencode\skills"), (Join-Path $env:USERPROFILE ".agents\skills"))) {
+              if (Test-Path $skillsRoot) { Get-ChildItem -Recurse -Filter SKILL.md $skillsRoot | Select-Object -ExpandProperty FullName | Write-Host }
+            }
+          }
 
       - name: Enable RDP and start OpenPort tunnel
         shell: pwsh
