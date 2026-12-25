@@ -74,6 +74,7 @@ jobs:
           $nodeDir = if (Test-Path "C:\runner-tools\node-dir.txt") { (Get-Content "C:\runner-tools\node-dir.txt" -Raw).Trim() } else { Split-Path -Parent (Get-Command node).Source }
           $env:PATH = "$npmPrefix;$nodeDir;$env:PATH"
 
+          New-Item -ItemType Directory -Force -Path "C:\runner-tools\logs" | Out-Null
           Write-Host "=== REA setup (opencode selected) ==="
           $reaExit = 1
           for ($attempt = 1; $attempt -le 3; $attempt++) {
