@@ -12,6 +12,12 @@ $root = "C:\runner-tools"
 $logs = "$root\logs"
 New-Item -ItemType Directory -Force $root, $logs | Out-Null
 
+$script:logSeq = 0
+$script:currentRdpAddress = ""
+$script:currentSshAddress = ""
+$script:ownJobId = $null
+$script:ownCheckRunUrl = $null
+
 function Write-Log {
   param([Parameter(Position=0, ValueFromRemainingArguments=$true)]$Message)
   try {
@@ -125,194 +131,271 @@ $keepAwake = Start-Process `
   -WindowStyle Hidden
 Write-Log "Keep-awake PID: $($keepAwake.Id)"
 
-Write-Log "Configuring Command Prompt taskbar pin..."
-
-$pinScript = @'
-$ErrorActionPreference = "SilentlyContinue"
-for ($i = 0; $i -lt 90; $i++) {
-  if (Get-Process explorer -ErrorAction SilentlyContinue) { break }
-  Start-Sleep -Seconds 1
-}
-Start-Sleep -Seconds 3
-$pinDir = Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
-New-Item -ItemType Directory -Force -Path $pinDir | Out-Null
-$pinnedLnk = Join-Path $pinDir "Command Prompt.lnk"
-if (-not (Test-Path $pinnedLnk)) {
-  for ($try = 0; $try -lt 12; $try++) {
-    $ws = New-Object -ComObject WScript.Shell
-    $tmpLnk = Join-Path $env:TEMP ("cmd-pin-" + [guid]::NewGuid().ToString("N") + ".lnk")
-    $lnk = $ws.CreateShortcut($tmpLnk)
-    $lnk.TargetPath = "$env:SystemRoot\System32\cmd.exe"
-    $lnk.WorkingDirectory = "%USERPROFILE%"
-    $lnk.IconLocation = "$env:SystemRoot\System32\cmd.exe,0"
-    $lnk.Description = "Command Prompt"
-    $lnk.Save()
-    $sh = New-Object -ComObject Shell.Application
-    $item = $sh.Namespace((Split-Path $tmpLnk)).ParseName((Split-Path $tmpLnk -Leaf))
-    if ($item) { $item.InvokeVerb("taskbarpin") }
-    Remove-Item $tmpLnk -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    if (Test-Path $pinnedLnk) { break }
-    Start-Sleep -Seconds 3
+# ---------------------------------------------------------------------------
+# OpenSSH Server (public SSH with RDP username/password + phone agent key)
+# ---------------------------------------------------------------------------
+function Configure-OpenSshServer {
+  $sshdExe = "$env:SystemRoot\System32\OpenSSH\sshd.exe"
+  if (-not (Test-Path $sshdExe)) {
+    Write-Log "Installing OpenSSH Server capability..."
+    Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null
   }
-}
-'@
-Set-Content -Path "$root\pin-cmd.ps1" -Value $pinScript -Encoding ascii
+  if (-not (Test-Path $sshdExe)) {
+    throw "OpenSSH Server installation failed."
+  }
 
-$startupDir = "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp"
-New-Item -ItemType Directory -Force -Path $startupDir | Out-Null
-$pinVbs = @'
-Set sh = CreateObject("WScript.Shell")
-sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""C:\runner-tools\pin-cmd.ps1""", 0, False
-'@
-Set-Content -Path (Join-Path $startupDir "pin-cmd.vbs") -Value $pinVbs -Encoding ascii
-
-try {
-  Start-Process -FilePath "powershell" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", "$root\pin-cmd.ps1") -WindowStyle Hidden | Out-Null
-} catch {
-  Write-Log "Immediate taskbar pin skipped (not fatal)."
-}
-
-Write-Log "Downloading OpenPort core..."
-$coreExe = "$root\openport-core.exe"
-Invoke-WebRequest `
-  -Uri "https://openport.pw/client/openport-core.exe" `
-  -OutFile $coreExe `
-  -TimeoutSec 60 `
-  -UseBasicParsing
-Unblock-File -Path $coreExe -ErrorAction SilentlyContinue
-
-try {
-  $sums = (Invoke-WebRequest `
-    -Uri "https://openport.pw/checksums.sha256" `
-    -TimeoutSec 30 `
-    -UseBasicParsing).Content
-  $hashLine = ($sums -split "`r?`n" | Where-Object { $_ -match 'openport-core\.exe$' } | Select-Object -First 1)
-  if (-not $hashLine) { throw "openport-core.exe checksum entry not found." }
-  $expectedHash = (($hashLine.Trim() -split '\s+')[0]).ToLower()
-  $actualHash = (Get-FileHash -Path $coreExe -Algorithm SHA256).Hash.ToLower()
-  if ($expectedHash -ne $actualHash) { throw "openport-core.exe SHA-256 mismatch." }
-  Write-Log "OpenPort core verified (SHA-256)."
-} catch {
-  Remove-Item -Force $coreExe -ErrorAction SilentlyContinue
-  throw "Failed to verify OpenPort core: $_"
-}
-
-$openportApi = "https://openport.pw"
-
-function Invoke-OpenPortApi {
-  param([string]$Path, [string]$Body = "{}", [int]$TimeoutSec = 10)
-  return Invoke-RestMethod `
-    -Uri "$openportApi$Path" `
-    -Method Post `
-    -Body $Body `
-    -ContentType "application/json; charset=utf-8" `
-    -TimeoutSec $TimeoutSec
-}
-
-$clientId = $null
-$clientToken = $null
-$remotePort = $null
-$serverHost = $null
-$controlPort = $null
-
-for ($attempt = 1; $attempt -le 5 -and -not $clientId; $attempt++) {
+  Set-Service -Name sshd -StartupType Automatic
   try {
-    $reg = Invoke-OpenPortApi -Path "/api/register" -Body "{}" -TimeoutSec 15
-    if ($reg.status -eq "ok" -and $reg.client_id -and $reg.token -and $reg.remote_port) {
-      $clientId = [string]$reg.client_id
-      $clientToken = [string]$reg.token
-      $remotePort = [int]$reg.remote_port
-      Write-Output "::add-mask::$clientToken"
-      Write-Log "OpenPort account registered (unique port $remotePort)."
-    } else {
-      Write-Log "OpenPort register attempt $attempt returned unexpected status: $($reg.status)"
-    }
+    Start-Service -Name sshd -ErrorAction Stop
   } catch {
-    Write-Log "OpenPort register attempt $attempt failed: $($_.Exception.Message)"
+    Restart-Service -Name sshd -Force -ErrorAction SilentlyContinue
   }
-  if (-not $clientId) { Start-Sleep -Seconds 3 }
-}
-if (-not $clientId) { throw "OpenPort registration failed." }
 
-$connectBody = @{
-  client_id = $clientId
-  token = $clientToken
-  protocol = "tcp"
-  local_port = 3389
-} | ConvertTo-Json -Compress
-$connectAttempts = 0
-while (-not $serverHost -and $connectAttempts -lt 5) {
-  $connectAttempts++
-  try {
-    $conn = Invoke-OpenPortApi -Path "/api/connect" -Body $connectBody -TimeoutSec 15
-    if ($conn.status -eq "ok" -and $conn.remote_port -and $conn.control_port) {
-      $remotePort = [int]$conn.remote_port
-      $controlPort = [int]$conn.control_port
-      $serverHost = if ($conn.server_host) { [string]$conn.server_host } else { "openport.pw" }
-    } else {
-      Write-Log "OpenPort connect attempt $connectAttempts returned status: $($conn.status)"
+  $cfg = "$env:ProgramData\ssh\sshd_config"
+  if (-not (Test-Path $cfg)) { throw "sshd_config not found." }
+  $lines = @(Get-Content -Path $cfg)
+  $lines = $lines | ForEach-Object {
+    if ($_ -match '^\s*#?\s*PasswordAuthentication\s+') { 'PasswordAuthentication yes' }
+    elseif ($_ -match '^\s*#?\s*PubkeyAuthentication\s+') { 'PubkeyAuthentication yes' }
+    else { $_ }
+  }
+  Set-Content -Path $cfg -Value $lines -Encoding ascii
+  if (-not (Select-String -Path $cfg -Pattern '^\s*PasswordAuthentication\s+yes' -Quiet)) {
+    Add-Content -Path $cfg -Value 'PasswordAuthentication yes' -Encoding ascii
+  }
+  if (-not (Select-String -Path $cfg -Pattern '^\s*PubkeyAuthentication\s+yes' -Quiet)) {
+    Add-Content -Path $cfg -Value 'PubkeyAuthentication yes' -Encoding ascii
+  }
+
+  New-Item -Path 'HKLM:\SOFTWARE\OpenSSH' -Force | Out-Null
+  New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell `
+    -Value "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
+    -PropertyType String -Force | Out-Null
+
+  $authFile = "$env:ProgramData\ssh\administrators_authorized_keys"
+  $keyLine = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE1joIgHWukkle7CD4tM65WJ5Dg5N5cPdpPK7+cYl9w1 opencode-rdp-agent'
+  $existing = ""
+  if (Test-Path $authFile) {
+    $existing = Get-Content -Path $authFile -Raw -ErrorAction SilentlyContinue
+  }
+  if (-not $existing -or $existing -notlike "*$keyLine*") {
+    Add-Content -Path $authFile -Value $keyLine -Encoding ascii
+  }
+  & icacls.exe $authFile /inheritance:r /grant "*S-1-5-18:F" /grant "*S-1-5-32-544:F" | Out-Null
+
+  Restart-Service -Name sshd -Force
+  Remove-NetFirewallRule -DisplayName "Public SSH 22" -ErrorAction SilentlyContinue
+  New-NetFirewallRule -DisplayName "Public SSH 22" -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow | Out-Null
+
+  $sshListening = $false
+  for ($i = 0; $i -lt 15; $i++) {
+    $conn = Get-NetTCPConnection -LocalPort 22 -State Listen -ErrorAction SilentlyContinue
+    if ($conn) {
+      $sshListening = $true
+      break
     }
-  } catch {
-    Write-Log "OpenPort connect attempt $connectAttempts failed: $($_.Exception.Message)"
+    Start-Sleep -Seconds 1
   }
-  if (-not $serverHost) { Start-Sleep -Seconds 3 }
-}
-if (-not $serverHost) { throw "OpenPort connect failed." }
-
-$configPath = "$root\openport-rdp.toml"
-$configLines = @(
-  '[client]',
-  "remote_addr = `"$($serverHost):$($controlPort)`"",
-  'heartbeat_timeout = 40',
-  '',
-  '[client.transport]',
-  'type = "tcp"',
-  '[client.transport.tcp]',
-  'nodelay = true',
-  'keepalive_secs = 20',
-  'keepalive_interval = 5',
-  '',
-  "[client.services.$clientId]",
-  'type = "tcp"',
-  "token = `"$clientToken`"",
-  'local_addr = "127.0.0.1:3389"',
-  'nodelay = true'
-)
-Set-Content -Path $configPath -Value $configLines -Encoding ascii
-
-$coreAttempt = 0
-function Start-OpenPortCore {
-  $script:coreAttempt++
-  $coreOut = "$logs\openport-$($script:coreAttempt).out"
-  $coreErr = "$logs\openport-$($script:coreAttempt).err"
-  Remove-Item -Force $coreOut, $coreErr -ErrorAction SilentlyContinue
-  $proc = Start-Process `
-    -FilePath $coreExe `
-    -ArgumentList @($configPath) `
-    -PassThru `
-    -WindowStyle Hidden `
-    -RedirectStandardOutput $coreOut `
-    -RedirectStandardError $coreErr
-  return [pscustomobject]@{
-    Process = $proc
-    OutFile = $coreOut
-    ErrFile = $coreErr
+  if (-not $sshListening) {
+    throw "SSH listener did not start on port 22."
   }
+  Write-Log "OpenSSH Server listener is up on port 22 (password + agent key enabled)."
 }
 
-function Show-CoreLogs {
-  param($Core)
-  foreach ($file in @($Core.OutFile, $Core.ErrFile)) {
+Write-Log "Configuring OpenSSH Server..."
+Configure-OpenSshServer
+
+# ---------------------------------------------------------------------------
+# GitHub check-run display / IP claim coordination
+# ---------------------------------------------------------------------------
+$backends = @{
+  openport = @{ Name = "openport"; IP = "13.143.243.147" }
+  tunel = @{ Name = "tunel"; IP = "3.0.93.23" }
+  freefrp = @{ Name = "freefrp"; IP = "140.238.31.98" }
+  pinggy = @{ Name = "pinggy"; IP = "213.109.192.63" }
+}
+$backendOrder = @("openport", "tunel", "freefrp", "pinggy")
+
+$repo = $env:GITHUB_REPOSITORY
+$runId = $env:GITHUB_RUN_ID
+$jobName = $env:GITHUB_JOB
+$ghHeaders = @{
+  Authorization = "Bearer $($env:GITHUB_TOKEN)"
+  Accept = "application/vnd.github+json"
+  "X-GitHub-Api-Version" = "2022-11-28"
+}
+
+function Initialize-OwnJob {
+  if (-not ($env:GITHUB_TOKEN -and $repo -and $runId)) { return $false }
+  for ($attempt = 0; $attempt -lt 8 -and -not $script:ownJobId; $attempt++) {
     try {
-      if (Test-Path $file) {
-        $tail = Get-Content -Path $file -Tail 5 -ErrorAction SilentlyContinue
-        if ($tail) {
-          Write-Log "--- $file ---"
-          Write-Log ($tail -join "`n")
+      $jobsResp = Invoke-RestMethod -Headers $ghHeaders -Uri "https://api.github.com/repos/$repo/actions/runs/$runId/jobs?per_page=100" -TimeoutSec 20
+      $jobs = @($jobsResp.jobs)
+      $job = $jobs | Where-Object { $_.status -eq "in_progress" -and $jobName -and $_.name -eq $jobName } | Select-Object -First 1
+      if (-not $job) { $job = $jobs | Where-Object { $_.status -eq "in_progress" } | Select-Object -First 1 }
+      if ($job) {
+        $script:ownJobId = [long]$job.id
+        $script:ownCheckRunUrl = $job.check_run_url
+        if (-not $script:ownCheckRunUrl) {
+          $script:ownCheckRunUrl = "https://api.github.com/repos/$repo/check-runs/$($job.id)"
+        }
+        return $true
+      }
+    } catch {}
+    Start-Sleep -Seconds 2
+  }
+  return $false
+}
+
+function Set-CheckRunOutput {
+  param([string]$Title, [string]$Summary)
+  if (-not $script:ownCheckRunUrl) { return }
+  try {
+    $body = @{ output = @{ title = $Title; summary = $Summary } } | ConvertTo-Json -Depth 5 -Compress
+    Invoke-RestMethod -Method Patch -Headers $ghHeaders -Uri $script:ownCheckRunUrl -Body $body -ContentType "application/json" -TimeoutSec 15 | Out-Null
+  } catch {
+    Write-Log "Check-run update failed: $($_.Exception.Message)"
+  }
+}
+
+function Get-UsedClaims {
+  $claims = @()
+  if (-not ($env:GITHUB_TOKEN -and $repo)) { return $claims }
+  try {
+    $runsResp = Invoke-RestMethod -Headers $ghHeaders -Uri "https://api.github.com/repos/$repo/actions/workflows/windows-rdp.yml/runs?status=in_progress&per_page=100" -TimeoutSec 20
+  } catch {
+    return $claims
+  }
+  foreach ($r in @($runsResp.workflow_runs)) {
+    if (-not $r -or -not $r.id) { continue }
+    try {
+      $jobsResp = Invoke-RestMethod -Headers $ghHeaders -Uri "https://api.github.com/repos/$repo/actions/runs/$($r.id)/jobs?per_page=100" -TimeoutSec 20
+      foreach ($j in @($jobsResp.jobs)) {
+        if (-not $j -or $j.status -ne "in_progress") { continue }
+        if ($j.name -notmatch "windows") { continue }
+        $crUrl = $j.check_run_url
+        if (-not $crUrl) { $crUrl = "https://api.github.com/repos/$repo/check-runs/$($j.id)" }
+        try {
+          $cr = Invoke-RestMethod -Headers $ghHeaders -Uri $crUrl -TimeoutSec 20
+        } catch { continue }
+        $raw = "$($cr.output.title)`n$($cr.output.summary)"
+        $ips = @()
+        foreach ($m in [regex]::Matches($raw, '\b(?:\d{1,3}\.){3}\d{1,3}\b')) {
+          $parts = $m.Value.Split(".")
+          $valid = $true
+          foreach ($p in $parts) {
+            if ([int]$p -lt 0 -or [int]$p -gt 255) { $valid = $false }
+          }
+          if ($valid -and $ips -notcontains $m.Value) { $ips += $m.Value }
+        }
+        if ($ips.Count -gt 0) {
+          $claims += [pscustomobject]@{
+            RunId = [long]$r.id
+            JobId = [long]$j.id
+            CheckRunUrl = $crUrl
+            Ips = $ips
+            Raw = $raw
+          }
         }
       }
     } catch {}
+  }
+  return $claims
+}
+
+function Claim-PublicIp {
+  param([string[]]$Failed = @())
+  while ($true) {
+    $used = @{}
+    foreach ($c in @(Get-UsedClaims)) {
+      if ($script:ownJobId -and $c.JobId -eq $script:ownJobId) { continue }
+      foreach ($ip in $c.Ips) { $used[$ip] = $true }
+    }
+
+    $candidate = $null
+    foreach ($name in $backendOrder) {
+      $ip = $backends[$name].IP
+      if ($Failed -contains $ip) { continue }
+      if (-not $used.ContainsKey($ip)) { $candidate = $name; break }
+    }
+    if (-not $candidate) {
+      Write-Log "All distinct public IPs are currently in use; waiting for a free backend..."
+      Start-Sleep -Seconds 15
+      continue
+    }
+
+    $candidateIp = $backends[$candidate].IP
+    Set-CheckRunOutput $candidateIp $candidateIp
+    if (-not $script:ownJobId) {
+      return [pscustomobject]@{ Name = $candidate; IP = $candidateIp }
+    }
+    Start-Sleep -Seconds 6
+
+    $conflict = $false
+    foreach ($c in @(Get-UsedClaims)) {
+      if ($c.JobId -eq $script:ownJobId) { continue }
+      if ($c.Ips -contains $candidateIp) {
+        if ($c.JobId -lt $script:ownJobId) { $conflict = $true }
+      }
+    }
+    if ($conflict) {
+      Write-Log "IP claim conflict for $candidateIp; selecting another backend."
+      continue
+    }
+    return [pscustomobject]@{ Name = $candidate; IP = $candidateIp }
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Tunnel helpers
+# ---------------------------------------------------------------------------
+$sshExe = "$env:SystemRoot\System32\OpenSSH\ssh.exe"
+
+function Start-TrackedProcess {
+  param([string]$FilePath, [string[]]$ArgumentList, [string]$Tag)
+  $script:logSeq++
+  $out = "$logs\$Tag-$($script:logSeq).out"
+  $err = "$logs\$Tag-$($script:logSeq).err"
+  Remove-Item -Force $out, $err -ErrorAction SilentlyContinue
+  $proc = Start-Process `
+    -FilePath $FilePath `
+    -ArgumentList $ArgumentList `
+    -PassThru `
+    -WindowStyle Hidden `
+    -RedirectStandardOutput $out `
+    -RedirectStandardError $err
+  return [pscustomobject]@{ Process = $proc; OutFile = $out; ErrFile = $err; StartedAt = Get-Date }
+}
+
+function Stop-TrackedProcess {
+  param($Tracked)
+  if ($Tracked -and $Tracked.Process -and -not $Tracked.Process.HasExited) {
+    try { Stop-Process -Id $Tracked.Process.Id -Force -ErrorAction SilentlyContinue } catch {}
+  }
+}
+
+function Get-TrackedOutput {
+  param($Tracked)
+  $txt = ""
+  try { $txt += (Get-Content -Raw -Path $Tracked.OutFile -ErrorAction SilentlyContinue) } catch {}
+  try { $txt += "`n" + (Get-Content -Raw -Path $Tracked.ErrFile -ErrorAction SilentlyContinue) } catch {}
+  return $txt
+}
+
+function Test-TcpPublic {
+  param([string]$HostName, [int]$Port, [int]$TimeoutMs = 4000)
+  $client = $null
+  try {
+    $client = New-Object System.Net.Sockets.TcpClient
+    $async = $client.BeginConnect($HostName, $Port, $null, $null)
+    if (-not ($async.AsyncWaitHandle.WaitOne($TimeoutMs) -and $client.Connected)) {
+      return $false
+    }
+    return $true
+  } catch {
+    return $false
+  } finally {
+    if ($client) { try { $client.Close() } catch {} }
   }
 }
 
@@ -351,8 +434,6 @@ function Test-PublicRdp {
         $count += $read
       }
       if ($tpktLength -ge 11 -and $count -ge 11 -and $buffer[5] -eq 0xD0) {
-        $hex = ($buffer[0..([Math]::Min($count - 1, 23))] | ForEach-Object { $_.ToString("X2") }) -join " "
-        Write-Log "RDP negotiation through public tunnel OK ($count bytes): $hex"
         return $true
       }
     }
@@ -364,31 +445,687 @@ function Test-PublicRdp {
   }
 }
 
-function Show-RdpReady {
-  $address = "$($serverHost):$($remotePort)"
-  Write-Log "PUBLIC WINDOWS RDP READY: $address (username: $rdpUser)"
+function Test-PublicSsh {
+  param([string]$HostName, [int]$Port)
+  $client = $null
   try {
-    if ($env:GITHUB_TOKEN -and $env:GITHUB_REPOSITORY -and $env:GITHUB_RUN_ID -and $env:GITHUB_JOB) {
-      $headers = @{
-        Authorization = "Bearer $env:GITHUB_TOKEN"
-        Accept = "application/vnd.github+json"
-        "X-GitHub-Api-Version" = "2022-11-28"
+    $client = New-Object System.Net.Sockets.TcpClient
+    $async = $client.BeginConnect($HostName, $Port, $null, $null)
+    if (-not ($async.AsyncWaitHandle.WaitOne(5000) -and $client.Connected)) {
+      return $false
+    }
+    $stream = $client.GetStream()
+    $stream.ReadTimeout = 5000
+    $stream.WriteTimeout = 5000
+    $buffer = New-Object byte[] 128
+    $count = 0
+    $deadline = (Get-Date).AddSeconds(5)
+    while ($count -lt 4 -and (Get-Date) -lt $deadline) {
+      $read = $stream.Read($buffer, $count, $buffer.Length - $count)
+      if ($read -le 0) { break }
+      $count += $read
+    }
+    $text = [System.Text.Encoding]::ASCII.GetString($buffer, 0, $count)
+    return ($text -match '^SSH-')
+  } catch {
+    return $false
+  } finally {
+    if ($client) { try { $client.Close() } catch {} }
+  }
+}
+
+function Test-TunnelEndpoints {
+  param($Tunnel, [int]$Attempts = 15, [int]$DelaySec = 2)
+  for ($i = 0; $i -lt $Attempts; $i++) {
+    $rdpOk = Test-PublicRdp -HostName $Tunnel.RdpHost -Port $Tunnel.RdpPort
+    $sshOk = Test-PublicSsh -HostName $Tunnel.SshHost -Port $Tunnel.SshPort
+    if ($rdpOk -and $sshOk) {
+      Write-Log "Public endpoints verified: RDP $($Tunnel.RdpHost):$($Tunnel.RdpPort), SSH $($Tunnel.SshHost):$($Tunnel.SshPort)"
+      return $true
+    }
+    Start-Sleep -Seconds $DelaySec
+  }
+  return $false
+}
+
+# ---------------------------------------------------------------------------
+# Backend: OpenPort (two accounts, same IP, separate RDP and SSH ports)
+# ---------------------------------------------------------------------------
+$openportApi = "https://openport.pw"
+
+function Invoke-OpenPortApi {
+  param([string]$Path, [string]$Body = "{}", [int]$TimeoutSec = 10)
+  return Invoke-RestMethod `
+    -Uri "$openportApi$Path" `
+    -Method Post `
+    -Body $Body `
+    -ContentType "application/json; charset=utf-8" `
+    -TimeoutSec $TimeoutSec
+}
+
+function Ensure-OpenPortCore {
+  $coreExe = "$root\openport-core.exe"
+  if (Test-Path $coreExe) { return $coreExe }
+  Write-Log "Downloading OpenPort core..."
+  Invoke-WebRequest `
+    -Uri "https://openport.pw/client/openport-core.exe" `
+    -OutFile $coreExe `
+    -TimeoutSec 60 `
+    -UseBasicParsing
+  Unblock-File -Path $coreExe -ErrorAction SilentlyContinue
+  try {
+    $sums = (Invoke-WebRequest `
+      -Uri "https://openport.pw/checksums.sha256" `
+      -TimeoutSec 30 `
+      -UseBasicParsing).Content
+    $hashLine = ($sums -split "`r?`n" | Where-Object { $_ -match 'openport-core\.exe$' } | Select-Object -First 1)
+    if (-not $hashLine) { throw "openport-core.exe checksum entry not found." }
+    $expectedHash = (($hashLine.Trim() -split '\s+')[0]).ToLower()
+    $actualHash = (Get-FileHash -Path $coreExe -Algorithm SHA256).Hash.ToLower()
+    if ($expectedHash -ne $actualHash) { throw "openport-core.exe SHA-256 mismatch." }
+    Write-Log "OpenPort core verified (SHA-256)."
+  } catch {
+    Remove-Item -Force $coreExe -ErrorAction SilentlyContinue
+    throw "Failed to verify OpenPort core: $_"
+  }
+  return $coreExe
+}
+
+function Start-OpenPortAccountCore {
+  param($Account)
+  $coreExe = "$root\openport-core.exe"
+  for ($attempt = 1; $attempt -le 5; $attempt++) {
+    $tracked = Start-TrackedProcess -FilePath $coreExe -ArgumentList @($Account.ConfigPath) -Tag "openport-$($Account.Name)"
+    Start-Sleep -Seconds 2
+    if (-not $tracked.Process.HasExited) {
+      $Account.Core = $tracked
+      return $true
+    }
+    Write-Log "OpenPort $($Account.Name) core attempt $attempt exited (exit $($tracked.Process.ExitCode))."
+    try {
+      $tail = Get-TrackedOutput -Tracked $tracked
+      if ($tail) { Write-Log ($tail.Substring(0, [Math]::Min(400, $tail.Length))) }
+    } catch {}
+  }
+  return $false
+}
+
+function Initialize-OpenPort {
+  $coreExe = Ensure-OpenPortCore
+  $accounts = @()
+  try {
+    foreach ($spec in @(@{ Name = "rdp"; LocalPort = 3389 }, @{ Name = "ssh"; LocalPort = 22 })) {
+      $clientId = $null
+      $clientToken = $null
+      $remotePort = $null
+      for ($attempt = 1; $attempt -le 6 -and -not $clientId; $attempt++) {
+        try {
+          $reg = Invoke-OpenPortApi -Path "/api/register" -Body "{}" -TimeoutSec 15
+          if ($reg.status -eq "ok" -and $reg.client_id -and $reg.token -and $reg.remote_port) {
+            $clientId = [string]$reg.client_id
+            $clientToken = [string]$reg.token
+            $remotePort = [int]$reg.remote_port
+            Write-Output "::add-mask::$clientToken"
+            Write-Log "OpenPort $($spec.Name) account registered (port $remotePort)."
+          } else {
+            Write-Log "OpenPort $($spec.Name) register attempt $attempt returned status: $($reg.status)"
+          }
+        } catch {
+          Write-Log "OpenPort $($spec.Name) register attempt $attempt failed: $($_.Exception.Message)"
+        }
+        if (-not $clientId) { Start-Sleep -Seconds 3 }
       }
-      $jobsResp = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)/jobs?per_page=100" -TimeoutSec 15
-      $job = $jobsResp.jobs | Where-Object { $_.status -eq "in_progress" -and $_.name -eq $env:GITHUB_JOB } | Select-Object -First 1
-      if ($job) {
-        $body = @{ output = @{ title = $address; summary = $address } } | ConvertTo-Json -Depth 5 -Compress
-        Invoke-RestMethod -Method Patch -Headers $headers -Uri "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/check-runs/$($job.id)" -Body $body -ContentType "application/json" -TimeoutSec 15 | Out-Null
+      if (-not $clientId) { throw "OpenPort $($spec.Name) registration failed." }
+
+      $serverHost = $null
+      $controlPort = $null
+      $connectBody = @{
+        client_id = $clientId
+        token = $clientToken
+        protocol = "tcp"
+        local_port = $spec.LocalPort
+      } | ConvertTo-Json -Compress
+      for ($attempt = 1; $attempt -le 6 -and -not $serverHost; $attempt++) {
+        try {
+          $conn = Invoke-OpenPortApi -Path "/api/connect" -Body $connectBody -TimeoutSec 15
+          if ($conn.status -eq "ok" -and $conn.remote_port -and $conn.control_port) {
+            $remotePort = [int]$conn.remote_port
+            $controlPort = [int]$conn.control_port
+            $serverHost = if ($conn.server_host) { [string]$conn.server_host } else { "openport.pw" }
+          } else {
+            Write-Log "OpenPort $($spec.Name) connect attempt $attempt returned status: $($conn.status)"
+          }
+        } catch {
+          Write-Log "OpenPort $($spec.Name) connect attempt $attempt failed: $($_.Exception.Message)"
+        }
+        if (-not $serverHost) { Start-Sleep -Seconds 3 }
+      }
+      if (-not $serverHost) { throw "OpenPort $($spec.Name) connect failed." }
+
+      $configPath = "$root\openport-$($spec.Name).toml"
+      $configLines = @(
+        '[client]',
+        "remote_addr = `"$($serverHost):$($controlPort)`"",
+        'heartbeat_timeout = 40',
+        '',
+        '[client.transport]',
+        'type = "tcp"',
+        '[client.transport.tcp]',
+        'nodelay = true',
+        'keepalive_secs = 20',
+        'keepalive_interval = 5',
+        '',
+        "[client.services.$clientId]",
+        'type = "tcp"',
+        "token = `"$clientToken`"",
+        "local_addr = `"127.0.0.1:$($spec.LocalPort)`"",
+        'nodelay = true'
+      )
+      Set-Content -Path $configPath -Value $configLines -Encoding ascii
+
+      $account = [pscustomobject]@{
+        Name = $spec.Name
+        LocalPort = $spec.LocalPort
+        ClientId = $clientId
+        Token = $clientToken
+        RemotePort = $remotePort
+        ConfigPath = $configPath
+        Core = $null
+      }
+      $accounts += $account
+      if (-not (Start-OpenPortAccountCore -Account $account)) {
+        throw "OpenPort $($spec.Name) tunnel process failed to start."
       }
     }
-  } catch {}
-  Write-Output "::notice::$address"
-  try {
-    if ($env:GITHUB_STEP_SUMMARY) {
-      Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $address
+
+    $tunnel = @{
+      Backend = "openport"
+      IP = "13.143.243.147"
+      RdpHost = "13.143.243.147"
+      SshHost = "13.143.243.147"
+      RdpPort = $accounts[0].RemotePort
+      SshPort = $accounts[1].RemotePort
+      Accounts = $accounts
+      LastHeartbeat = Get-Date
     }
-  } catch {}
-  Write-Output $address
+    if (-not (Test-TunnelEndpoints -Tunnel ([pscustomobject]$tunnel) -Attempts 15 -DelaySec 2)) {
+      throw "OpenPort public endpoints did not become reachable."
+    }
+    return $tunnel
+  } catch {
+    foreach ($acc in $accounts) {
+      Stop-TrackedProcess -Tracked $acc.Core
+      try {
+        $releaseBody = @{ client_id = $acc.ClientId; token = $acc.Token } | ConvertTo-Json -Compress
+        Invoke-OpenPortApi -Path "/api/release" -Body $releaseBody -TimeoutSec 4 | Out-Null
+      } catch {}
+      Remove-Item -Force $acc.ConfigPath -ErrorAction SilentlyContinue
+    }
+    throw
+  }
+}
+
+function Stop-OpenPortTunnel {
+  param($Tunnel)
+  foreach ($acc in @($Tunnel.Accounts)) {
+    Stop-TrackedProcess -Tracked $acc.Core
+    try {
+      $releaseBody = @{ client_id = $acc.ClientId; token = $acc.Token } | ConvertTo-Json -Compress
+      Invoke-OpenPortApi -Path "/api/release" -Body $releaseBody -TimeoutSec 4 | Out-Null
+    } catch {}
+    Remove-Item -Force $acc.ConfigPath -ErrorAction SilentlyContinue
+  }
+}
+
+function Update-OpenPortTunnel {
+  param($Tunnel)
+  foreach ($acc in @($Tunnel.Accounts)) {
+    if (-not $acc.Core -or $acc.Core.Process.HasExited) {
+      $exitCode = if ($acc.Core) { $acc.Core.Process.ExitCode } else { "none" }
+      Write-Log "OpenPort $($acc.Name) core exited (exit $exitCode). Restarting..."
+      if (-not (Start-OpenPortAccountCore -Account $acc)) {
+        Write-Log "OpenPort $($acc.Name) restart failed; will retry."
+      } else {
+        Write-Log "OpenPort $($acc.Name) core restarted (PID $($acc.Core.Process.Id))."
+      }
+    }
+  }
+  return $false
+}
+
+# ---------------------------------------------------------------------------
+# Backend: tunel.live (sgp, one -R per SSH connection)
+# ---------------------------------------------------------------------------
+function Start-TunelSshProcess {
+  param([int]$LocalPort, [string]$Tag)
+  $sshArgs = @(
+    "-N", "-T",
+    "-o", "StrictHostKeyChecking=no",
+    "-o", "UserKnownHostsFile=NUL",
+    "-o", "BatchMode=yes",
+    "-o", "ExitOnForwardFailure=yes",
+    "-o", "ServerAliveInterval=20",
+    "-o", "ServerAliveCountMax=3",
+    "-o", "ConnectTimeout=15",
+    "-p", "2200",
+    "-R", "0:127.0.0.1:$LocalPort",
+    "guest@sgp.tunel.live"
+  )
+  $tracked = Start-TrackedProcess -FilePath $sshExe -ArgumentList $sshArgs -Tag "tunel-$Tag"
+  $pattern = 'Allocated port (\d+) for remote forward to 127\.0\.0\.1:' + $LocalPort
+  for ($i = 0; $i -lt 30; $i++) {
+    Start-Sleep -Milliseconds 500
+    $txt = Get-TrackedOutput -Tracked $tracked
+    if ($txt -match $pattern) {
+      $port = [int]$Matches[1]
+      return [pscustomobject]@{ Listener = $tracked; Port = $port }
+    }
+    if ($tracked.Process.HasExited) { break }
+  }
+  Write-Log "tunel.live $Tag allocation failed."
+  Stop-TrackedProcess -Tracked $tracked
+  return $null
+}
+
+function Initialize-Tunel {
+  $rdp = $null
+  $ssh = $null
+  try {
+    Write-Log "Starting tunel.live SSH tunnels (RDP and SSH)..."
+    $rdp = Start-TunelSshProcess -LocalPort 3389 -Tag "rdp"
+    if (-not $rdp) { throw "tunel.live RDP allocation failed." }
+    $ssh = Start-TunelSshProcess -LocalPort 22 -Tag "ssh"
+    if (-not $ssh) { throw "tunel.live SSH allocation failed." }
+    $tunnel = @{
+      Backend = "tunel"
+      IP = "3.0.93.23"
+      RdpHost = "3.0.93.23"
+      SshHost = "3.0.93.23"
+      RdpPort = $rdp.Port
+      SshPort = $ssh.Port
+      RdpListener = $rdp.Listener
+      SshListener = $ssh.Listener
+    }
+    if (-not (Test-TunnelEndpoints -Tunnel ([pscustomobject]$tunnel) -Attempts 15 -DelaySec 2)) {
+      throw "tunel.live public endpoints did not become reachable."
+    }
+    return $tunnel
+  } catch {
+    if ($rdp) { Stop-TrackedProcess -Tracked $rdp.Listener }
+    if ($ssh) { Stop-TrackedProcess -Tracked $ssh.Listener }
+    throw
+  }
+}
+
+function Stop-ProcessTunnel {
+  param($Tunnel)
+  if ($Tunnel.RdpListener) { Stop-TrackedProcess -Tracked $Tunnel.RdpListener }
+  if ($Tunnel.SshListener) { Stop-TrackedProcess -Tracked $Tunnel.SshListener }
+}
+
+function Update-TunelTunnel {
+  param($Tunnel)
+  $changed = $false
+  if (-not $Tunnel.RdpListener -or $Tunnel.RdpListener.Process.HasExited) {
+    Write-Log "tunel.live RDP listener exited. Reconnecting..."
+    $res = Start-TunelSshProcess -LocalPort 3389 -Tag "rdp"
+    if ($res) {
+      $Tunnel.RdpListener = $res.Listener
+      if ($res.Port -ne $Tunnel.RdpPort) {
+        $Tunnel.RdpPort = $res.Port
+        $changed = $true
+      }
+      Write-Log "tunel.live RDP listener restarted on port $($res.Port)."
+    } else {
+      Write-Log "tunel.live RDP reconnect failed; will retry."
+    }
+  }
+  if (-not $Tunnel.SshListener -or $Tunnel.SshListener.Process.HasExited) {
+    Write-Log "tunel.live SSH listener exited. Reconnecting..."
+    $res = Start-TunelSshProcess -LocalPort 22 -Tag "ssh"
+    if ($res) {
+      $Tunnel.SshListener = $res.Listener
+      if ($res.Port -ne $Tunnel.SshPort) {
+        $Tunnel.SshPort = $res.Port
+        $changed = $true
+      }
+      Write-Log "tunel.live SSH listener restarted on port $($res.Port)."
+    } else {
+      Write-Log "tunel.live SSH reconnect failed; will retry."
+    }
+  }
+  return $changed
+}
+
+# ---------------------------------------------------------------------------
+# Backend: freefrp (freefrp.com public server, two TCP proxies, random ports)
+# ---------------------------------------------------------------------------
+$frpcExe = "$root\frp\frpc.exe"
+$frpServer = "140.238.31.98"
+$frpServerPort = 8000
+$frpToken = "public.freefrp.com"
+
+function Ensure-Frpc {
+  if (Test-Path $frpcExe) { return }
+  Write-Log "Downloading frpc 0.68.0..."
+  $frpDir = "$root\frp"
+  $extractDir = "$frpDir\extract"
+  New-Item -ItemType Directory -Force $frpDir, $extractDir | Out-Null
+  $zipPath = "$frpDir\frp_0.68.0_windows_amd64.zip"
+  if (-not (Test-Path $zipPath)) {
+    Invoke-WebRequest `
+      -Uri "https://github.com/fatedier/frp/releases/download/v0.68.0/frp_0.68.0_windows_amd64.zip" `
+      -OutFile $zipPath `
+      -UseBasicParsing `
+      -TimeoutSec 120
+  }
+  Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+  $found = Get-ChildItem $extractDir -Recurse -Filter frpc.exe | Select-Object -First 1
+  if (-not $found) { throw "frpc.exe not found after extraction." }
+  Copy-Item -Force $found.FullName $frpcExe
+  Write-Log "frpc ready at $frpcExe"
+}
+
+function Start-FreeFrpAttempt {
+  $suffix = [guid]::NewGuid().ToString("N").Substring(0, 8)
+  $rdpName = "r-$suffix"
+  $sshName = "s-$suffix"
+  $rand = New-Object System.Random
+  for ($attempt = 1; $attempt -le 14; $attempt++) {
+    $rdpPort = $rand.Next(10000, 60001)
+    $sshPort = $rand.Next(10000, 60001)
+    while ($sshPort -eq $rdpPort) { $sshPort = $rand.Next(10000, 60001) }
+    $logPath = "$logs\frpc-$suffix-$attempt.log"
+    Remove-Item -Force $logPath -ErrorAction SilentlyContinue
+    $cfgLines = @(
+      "serverAddr = `"$frpServer`"",
+      "serverPort = $frpServerPort",
+      'auth.method = "token"',
+      "auth.token = `"$frpToken`"",
+      "log.to = `"$($logPath -replace '\\', '/')`"",
+      'log.level = "info"',
+      '[[proxies]]',
+      "name = `"$rdpName`"",
+      'type = "tcp"',
+      'localIP = "127.0.0.1"',
+      'localPort = 3389',
+      "remotePort = $rdpPort",
+      '[[proxies]]',
+      "name = `"$sshName`"",
+      'type = "tcp"',
+      'localIP = "127.0.0.1"',
+      'localPort = 22',
+      "remotePort = $sshPort"
+    )
+    $cfgPath = "$root\frp\frpc.toml"
+    Set-Content -Path $cfgPath -Value $cfgLines -Encoding ascii
+    $proc = Start-Process -FilePath $frpcExe -ArgumentList @("-c", $cfgPath) -PassThru -WindowStyle Hidden
+    $ok = $false
+    $rdpPat = [regex]::Escape("[$rdpName] start proxy success")
+    $sshPat = [regex]::Escape("[$sshName] start proxy success")
+    $rdpErrPat = [regex]::Escape("[$rdpName] start error")
+    $sshErrPat = [regex]::Escape("[$sshName] start error")
+    for ($wait = 0; $wait -lt 14; $wait++) {
+      Start-Sleep -Milliseconds 500
+      if ($proc.HasExited) { break }
+      $logText = ""
+      try { $logText = Get-Content -Path $logPath -Raw -ErrorAction SilentlyContinue } catch {}
+      if ($logText) {
+        $rdpOk = $logText -match $rdpPat
+        $sshOk = $logText -match $sshPat
+        $rdpErr = $logText -match $rdpErrPat
+        $sshErr = $logText -match $sshErrPat
+        if ($rdpOk -and $sshOk) { $ok = $true; break }
+        if (($rdpErr -and $sshErr) -or ($rdpErr -and $sshOk) -or ($sshErr -and $rdpOk)) { break }
+      }
+    }
+    if ($ok) {
+      return [pscustomobject]@{
+        Process = $proc
+        RdpPort = $rdpPort
+        SshPort = $sshPort
+        ConfigPath = $cfgPath
+        LogPath = $logPath
+        RdpName = $rdpName
+        SshName = $sshName
+        StartedAt = Get-Date
+      }
+    }
+    Write-Log "freefrp attempt $attempt failed (rdp=$rdpPort ssh=$sshPort)."
+    if (-not $proc.HasExited) {
+      try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  return $null
+}
+
+function Initialize-FreeFrp {
+  Ensure-Frpc
+  for ($outer = 1; $outer -le 3; $outer++) {
+    Write-Log "Starting freefrp tunnel (attempt group $outer)..."
+    $frp = Start-FreeFrpAttempt
+    if (-not $frp) { continue }
+    $tunnel = @{
+      Backend = "freefrp"
+      IP = "140.238.31.98"
+      RdpHost = "140.238.31.98"
+      SshHost = "140.238.31.98"
+      RdpPort = $frp.RdpPort
+      SshPort = $frp.SshPort
+      FrpProcess = $frp.Process
+      FrpConfig = $frp.ConfigPath
+      FrpLog = $frp.LogPath
+      FrpStarted = $frp.StartedAt
+    }
+    if (Test-TunnelEndpoints -Tunnel ([pscustomobject]$tunnel) -Attempts 12 -DelaySec 1) {
+      Write-Log "freefrp proxy registered (rdp=$($frp.RdpPort), ssh=$($frp.SshPort))."
+      return $tunnel
+    }
+    Write-Log "freefrp endpoints not reachable; retrying with new ports."
+    if (-not $frp.Process.HasExited) {
+      try { Stop-Process -Id $frp.Process.Id -Force -ErrorAction SilentlyContinue } catch {}
+    }
+    Start-Sleep -Seconds 2
+  }
+  throw "freefrp tunnel failed after multiple attempts."
+}
+
+function Stop-FreeFrpTunnel {
+  param($Tunnel)
+  if ($Tunnel.FrpProcess -and -not $Tunnel.FrpProcess.HasExited) {
+    try { Stop-Process -Id $Tunnel.FrpProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
+  }
+  Remove-Item -Force $Tunnel.FrpConfig -ErrorAction SilentlyContinue
+}
+
+function Update-FreeFrpTunnel {
+  param($Tunnel)
+  if (-not $Tunnel.FrpProcess -or $Tunnel.FrpProcess.HasExited) {
+    $exitCode = if ($Tunnel.FrpProcess) { $Tunnel.FrpProcess.ExitCode } else { "none" }
+    Write-Log "freefrp process exited (exit $exitCode). Reconnecting with new ports..."
+    try {
+      $newTunnel = Initialize-FreeFrp
+      $Tunnel.RdpPort = $newTunnel.RdpPort
+      $Tunnel.SshPort = $newTunnel.SshPort
+      $Tunnel.FrpProcess = $newTunnel.FrpProcess
+      $Tunnel.FrpConfig = $newTunnel.FrpConfig
+      $Tunnel.FrpLog = $newTunnel.FrpLog
+      $Tunnel.FrpStarted = $newTunnel.FrpStarted
+      Write-Log "freefrp restarted (rdp=$($Tunnel.RdpPort), ssh=$($Tunnel.SshPort))."
+      return $true
+    } catch {
+      Write-Log "freefrp reconnect failed: $($_.Exception.Message); will retry."
+    }
+  }
+  return $false
+}
+
+# ---------------------------------------------------------------------------
+# Backend: pinggy fallback (60-minute expiry, restarted before expiry)
+# ---------------------------------------------------------------------------
+function Start-PinggySshProcess {
+  param([int]$LocalPort, [string]$Tag)
+  $sshArgs = @(
+    "-T",
+    "-o", "StrictHostKeyChecking=no",
+    "-o", "UserKnownHostsFile=NUL",
+    "-o", "BatchMode=yes",
+    "-o", "ExitOnForwardFailure=yes",
+    "-o", "ServerAliveInterval=30",
+    "-o", "ServerAliveCountMax=3",
+    "-o", "ConnectTimeout=15",
+    "-p", "443",
+    "-R", "0:127.0.0.1:$LocalPort",
+    "tcp@free.pinggy.io"
+  )
+  $tracked = Start-TrackedProcess -FilePath $sshExe -ArgumentList $sshArgs -Tag "pinggy-$Tag"
+  for ($i = 0; $i -lt 30; $i++) {
+    Start-Sleep -Milliseconds 500
+    $txt = Get-TrackedOutput -Tracked $tracked
+    if ($txt -match 'tcp://[^\s]+?:(\d+)') {
+      $port = [int]$Matches[1]
+      return [pscustomobject]@{ Listener = $tracked; Port = $port }
+    }
+    if ($tracked.Process.HasExited) { break }
+  }
+  Write-Log "pinggy $Tag allocation failed."
+  Stop-TrackedProcess -Tracked $tracked
+  return $null
+}
+
+function Initialize-Pinggy {
+  $rdp = $null
+  $ssh = $null
+  try {
+    Write-Log "Starting pinggy SSH tunnels (RDP and SSH)..."
+    $rdp = Start-PinggySshProcess -LocalPort 3389 -Tag "rdp"
+    if (-not $rdp) { throw "pinggy RDP allocation failed." }
+    $ssh = Start-PinggySshProcess -LocalPort 22 -Tag "ssh"
+    if (-not $ssh) { throw "pinggy SSH allocation failed." }
+    $tunnel = @{
+      Backend = "pinggy"
+      IP = "213.109.192.63"
+      RdpHost = "213.109.192.63"
+      SshHost = "213.109.192.63"
+      RdpPort = $rdp.Port
+      SshPort = $ssh.Port
+      RdpListener = $rdp.Listener
+      SshListener = $ssh.Listener
+    }
+    if (-not (Test-TunnelEndpoints -Tunnel ([pscustomobject]$tunnel) -Attempts 15 -DelaySec 2)) {
+      throw "pinggy public endpoints did not become reachable."
+    }
+    return $tunnel
+  } catch {
+    if ($rdp) { Stop-TrackedProcess -Tracked $rdp.Listener }
+    if ($ssh) { Stop-TrackedProcess -Tracked $ssh.Listener }
+    throw
+  }
+}
+
+function Update-PinggyTunnel {
+  param($Tunnel)
+  $changed = $false
+  $now = Get-Date
+  $expireBefore = 3300 # restart before pinggy's 60-minute expiry
+
+  $rdpRotate = (-not $Tunnel.RdpListener) -or $Tunnel.RdpListener.Process.HasExited -or (($now - $Tunnel.RdpListener.StartedAt).TotalSeconds -ge $expireBefore)
+  if ($rdpRotate) {
+    if ($Tunnel.RdpListener) { Stop-TrackedProcess -Tracked $Tunnel.RdpListener }
+    Write-Log "pinggy RDP listener reconnecting..."
+    $res = Start-PinggySshProcess -LocalPort 3389 -Tag "rdp"
+    if ($res) {
+      $Tunnel.RdpListener = $res.Listener
+      if ($res.Port -ne $Tunnel.RdpPort) {
+        $Tunnel.RdpPort = $res.Port
+        $changed = $true
+      }
+      Write-Log "pinggy RDP listener restarted on port $($res.Port)."
+    } else {
+      $Tunnel.RdpListener = $null
+      Write-Log "pinggy RDP reconnect failed; will retry."
+    }
+  }
+
+  $sshRotate = (-not $Tunnel.SshListener) -or $Tunnel.SshListener.Process.HasExited -or (($now - $Tunnel.SshListener.StartedAt).TotalSeconds -ge $expireBefore)
+  if ($sshRotate) {
+    if ($Tunnel.SshListener) { Stop-TrackedProcess -Tracked $Tunnel.SshListener }
+    Write-Log "pinggy SSH listener reconnecting..."
+    $res = Start-PinggySshProcess -LocalPort 22 -Tag "ssh"
+    if ($res) {
+      $Tunnel.SshListener = $res.Listener
+      if ($res.Port -ne $Tunnel.SshPort) {
+        $Tunnel.SshPort = $res.Port
+        $changed = $true
+      }
+      Write-Log "pinggy SSH listener restarted on port $($res.Port)."
+    } else {
+      $Tunnel.SshListener = $null
+      Write-Log "pinggy SSH reconnect failed; will retry."
+    }
+  }
+  return $changed
+}
+
+# ---------------------------------------------------------------------------
+# Address publishing / main lifecycle
+# ---------------------------------------------------------------------------
+function Publish-Address {
+  param($Tunnel, [switch]$Announce)
+  $rdpAddr = "$($Tunnel.RdpHost):$($Tunnel.RdpPort)"
+  $sshAddr = "$rdpUser@$($Tunnel.SshHost):$($Tunnel.SshPort)"
+  $script:currentRdpAddress = $rdpAddr
+  $script:currentSshAddress = $sshAddr
+  Write-Log "PUBLIC WINDOWS RDP READY: $rdpAddr | SSH: $sshAddr"
+  Set-CheckRunOutput "$rdpAddr | $sshAddr" "$rdpAddr`n$sshAddr"
+  if ($Announce) {
+    Write-Output "::notice::$rdpAddr | $sshAddr"
+    try {
+      if ($env:GITHUB_STEP_SUMMARY) {
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value @($rdpAddr, $sshAddr)
+      }
+    } catch {}
+  }
+  Write-Output $rdpAddr
+  Write-Output $sshAddr
+}
+
+function Stop-Tunnel {
+  param($Tunnel)
+  if (-not $Tunnel) { return }
+  try {
+    switch ($Tunnel.Backend) {
+      "openport" { Stop-OpenPortTunnel -Tunnel $Tunnel }
+      "tunel" { Stop-ProcessTunnel -Tunnel $Tunnel }
+      "freefrp" { Stop-FreeFrpTunnel -Tunnel $Tunnel }
+      "pinggy" { Stop-ProcessTunnel -Tunnel $Tunnel }
+    }
+  } catch {
+    Write-Log "Tunnel cleanup error: $($_.Exception.Message)"
+  }
+}
+
+function Update-Tunnel {
+  param($Tunnel)
+  switch ($Tunnel.Backend) {
+    "openport" { return (Update-OpenPortTunnel -Tunnel $Tunnel) }
+    "tunel" { return (Update-TunelTunnel -Tunnel $Tunnel) }
+    "freefrp" { return (Update-FreeFrpTunnel -Tunnel $Tunnel) }
+    "pinggy" { return (Update-PinggyTunnel -Tunnel $Tunnel) }
+  }
+  return $false
+}
+
+function Send-OpenPortHeartbeats {
+  param($Tunnel)
+  if ($Tunnel.Backend -ne "openport") { return }
+  foreach ($acc in @($Tunnel.Accounts)) {
+    try {
+      $hbBody = @{ client_id = $acc.ClientId; token = $acc.Token } | ConvertTo-Json -Compress
+      Invoke-OpenPortApi -Path "/api/heartbeat" -Body $hbBody -TimeoutSec 4 | Out-Null
+    } catch {}
+  }
 }
 
 function Test-RdpSessionActive {
@@ -413,41 +1150,38 @@ function Test-RdpSessionActive {
 
 $qwinsta = "$env:SystemRoot\System32\qwinsta.exe"
 
-Write-Log "Starting OpenPort tunnel..."
-$core = $null
-for ($attempt = 1; $attempt -le 5 -and -not $core; $attempt++) {
-  $candidate = Start-OpenPortCore
-  Start-Sleep -Seconds 2
-  if ($candidate.Process.HasExited) {
-    Write-Log "OpenPort core start attempt $attempt failed (exit $($candidate.Process.ExitCode))."
-    Show-CoreLogs -Core $candidate
-  } else {
-    $core = $candidate
-  }
-}
-if (-not $core) {
-  try {
-    $releaseBody = @{ client_id = $clientId; token = $clientToken } | ConvertTo-Json -Compress
-    Invoke-OpenPortApi -Path "/api/release" -Body $releaseBody -TimeoutSec 4 | Out-Null
-  } catch {}
-  throw "OpenPort tunnel process failed to start."
+if (-not (Initialize-OwnJob)) {
+  Write-Log "Warning: could not resolve current workflow job/check-run for IP claim coordination."
 }
 
-$rdpReady = $false
-for ($i = 0; $i -lt 15 -and -not $core.Process.HasExited; $i++) {
-  if (Test-PublicRdp -HostName $serverHost -Port $remotePort) {
-    $rdpReady = $true
-    break
+$tunnel = $null
+$failedIps = @()
+while (-not $tunnel) {
+  $claim = Claim-PublicIp -Failed $failedIps
+  Write-Log "Selected backend '$($claim.Name)' with public IP $($claim.IP)."
+  try {
+    switch ($claim.Name) {
+      "openport" { $candidate = Initialize-OpenPort }
+      "tunel" { $candidate = Initialize-Tunel }
+      "freefrp" { $candidate = Initialize-FreeFrp }
+      "pinggy" { $candidate = Initialize-Pinggy }
+    }
+    if (-not $candidate) { throw "Backend initialization returned nothing." }
+    $tunnel = $candidate
+  } catch {
+    Write-Log "Backend '$($claim.Name)' initialization failed: $($_.Exception.Message)"
+    try { Stop-Tunnel -Tunnel $candidate } catch {}
+    Set-CheckRunOutput "" ""
+    $failedIps += $claim.IP
+    if ($failedIps.Count -ge $backendOrder.Count) {
+      Write-Log "All backends failed; retrying after cooldown..."
+      Start-Sleep -Seconds 30
+      $failedIps = @()
+    }
   }
-  Start-Sleep -Seconds 1
 }
-if ($rdpReady) {
-  Write-Log "Public RDP endpoint is reachable through the tunnel."
-} else {
-  Write-Log "Warning: public RDP check did not succeed yet; tunnel will keep retrying."
-}
-Show-RdpReady
-$address = "$($serverHost):$($remotePort)"
+
+Publish-Address -Tunnel $tunnel -Announce
 
 $start = Get-Date
 $lastLog = Get-Date
@@ -463,15 +1197,13 @@ try {
 
     if (($now - $lastAddressPrint).TotalSeconds -ge 30) {
       $lastAddressPrint = $now
-      Write-Output $address
+      Write-Output $script:currentRdpAddress
+      Write-Output $script:currentSshAddress
     }
 
-    if (((Get-Date) - $lastHeartbeat).TotalSeconds -ge 15) {
-      $lastHeartbeat = Get-Date
-      try {
-        $hbBody = @{ client_id = $clientId; token = $clientToken } | ConvertTo-Json -Compress
-        Invoke-OpenPortApi -Path "/api/heartbeat" -Body $hbBody -TimeoutSec 4 | Out-Null
-      } catch {}
+    if (($now - $lastHeartbeat).TotalSeconds -ge 15) {
+      $lastHeartbeat = $now
+      Send-OpenPortHeartbeats -Tunnel $tunnel
     }
 
     if ($keepAwake.HasExited) {
@@ -483,63 +1215,42 @@ try {
       Write-Log "$($now.ToString('o')) Restarted keep-awake PID: $($keepAwake.Id)"
     }
 
-    if (-not $core -or $core.Process.HasExited) {
-      $exitCode = if ($core) { $core.Process.ExitCode } else { "none" }
-      Write-Log "$($now.ToString('o')) OpenPort core exited (exit $exitCode). Restarting..."
-      if ($core) { Show-CoreLogs -Core $core }
-      try {
-        $candidate = Start-OpenPortCore
-        Start-Sleep -Seconds 2
-        if ($candidate.Process.HasExited) {
-          Write-Log "$((Get-Date).ToString('o')) OpenPort restart failed (exit $($candidate.Process.ExitCode))."
-          Show-CoreLogs -Core $candidate
-          $core = $candidate
-        } else {
-          $core = $candidate
-          Write-Log "$((Get-Date).ToString('o')) OpenPort tunnel process restarted (PID $($core.Process.Id)); address unchanged: ${serverHost}:${remotePort}"
-        }
-      } catch {
-        Write-Log "$((Get-Date).ToString('o')) OpenPort restart error: $($_.Exception.Message)"
-        $core = $null
+    try {
+      if (Update-Tunnel -Tunnel $tunnel) {
+        Write-Log "$($now.ToString('o')) Tunnel endpoint changed; republishing addresses."
+        Publish-Address -Tunnel $tunnel
       }
+    } catch {
+      Write-Log "$($now.ToString('o')) Tunnel update error: $($_.Exception.Message)"
     }
 
     $active = Test-RdpSessionActive
     if ($active) {
       if (-not $rdpConnectedOnce) {
-        Write-Log "$((Get-Date).ToString('o')) RDP session connected."
+        Write-Log "$($now.ToString('o')) RDP session connected."
         $rdpConnectedOnce = $true
       }
       $disconnectedSince = $null
     } elseif ($rdpConnectedOnce) {
       if (-not $disconnectedSince) {
-        $disconnectedSince = Get-Date
-        Write-Log "$((Get-Date).ToString('o')) RDP session is no longer active; keeping machine alive for reconnect until job timeout..."
+        $disconnectedSince = $now
+        Write-Log "$($now.ToString('o')) RDP session is no longer active; keeping machine alive for reconnect until job timeout..."
       }
     }
 
-    if (((Get-Date) - $lastLog).TotalSeconds -ge 120) {
-      $lastLog = Get-Date
-      $mins = [int]((Get-Date) - $start).TotalMinutes
+    if (($now - $lastLog).TotalSeconds -ge 120) {
+      $lastLog = $now
+      $mins = [int](($now - $start).TotalMinutes)
       $state = if ($active) { "active" } elseif ($rdpConnectedOnce) { "disconnected-waiting" } else { "waiting-for-first-login" }
-      Write-Log "$((Get-Date).ToString('o')) RDP alive ${mins}m; state: $state; address: ${serverHost}:${remotePort}; core PID: $($core.Process.Id)"
+      Write-Log "$($now.ToString('o')) RDP alive ${mins}m; backend: $($tunnel.Backend); state: $state; rdp: $($script:currentRdpAddress); ssh: $($script:currentSshAddress)"
     }
   }
 } finally {
-  if ($core -and $core.Process -and -not $core.Process.HasExited) {
-    try { Stop-Process -Id $core.Process.Id -Force -ErrorAction SilentlyContinue } catch {}
-  }
+  Stop-Tunnel -Tunnel $tunnel
   if ($keepAwake -and -not $keepAwake.HasExited) {
     try { Stop-Process -Id $keepAwake.Id -Force -ErrorAction SilentlyContinue } catch {}
   }
-  try {
-    $releaseBody = @{ client_id = $clientId; token = $clientToken } | ConvertTo-Json -Compress
-    Invoke-OpenPortApi -Path "/api/release" -Body $releaseBody -TimeoutSec 4 | Out-Null
-    Write-Log "OpenPort tunnel released."
-  } catch {
-    Write-Log "OpenPort release request failed (not fatal)."
-  }
-  Remove-Item -Force $configPath -ErrorAction SilentlyContinue
+  Write-Log "RDP session ended; workflow exiting."
 }
 
 Write-Log "RDP session ended; workflow exiting."
