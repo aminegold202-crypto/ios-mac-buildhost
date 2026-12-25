@@ -21,6 +21,32 @@ jobs:
     timeout-minutes: 350
 
     steps:
+      - name: Set up Node.js for OpenCode
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+
+      - name: Install OpenCode CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $npmPrefix = "C:\runner-tools\npm-global"
+          New-Item -ItemType Directory -Force $npmPrefix | Out-Null
+          npm config set prefix "$npmPrefix"
+          npm install -g @opencode/cli@latest
+          $opencode = Join-Path $npmPrefix "opencode.cmd"
+          if (-not (Test-Path $opencode)) {
+            throw "opencode.cmd not found under $npmPrefix"
+          }
+          & $opencode --version
+          $nodeDir = Split-Path -Parent (Get-Command node).Source
+          $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          foreach ($p in @($nodeDir, $npmPrefix)) {
+            if (($machinePath -split ';') -notcontains $p) { $machinePath = "$machinePath;$p" }
+          }
+          [Environment]::SetEnvironmentVariable("Path", $machinePath, "Machine")
+          Write-Host "OpenCode CLI installed at $opencode (added Node and npm-global to machine PATH)."
+
       - name: Enable RDP and start OpenPort tunnel
         shell: pwsh
         run: |
@@ -141,6 +167,54 @@ jobs:
             -PassThru `
             -WindowStyle Hidden
           Write-Host "Keep-awake PID: $($keepAwake.Id)"
+
+          Write-Host "Configuring Command Prompt taskbar pin..."
+
+          $pinScript = @'
+          $ErrorActionPreference = "SilentlyContinue"
+          for ($i = 0; $i -lt 90; $i++) {
+            if (Get-Process explorer -ErrorAction SilentlyContinue) { break }
+            Start-Sleep -Seconds 1
+          }
+          Start-Sleep -Seconds 3
+          $pinDir = Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+          New-Item -ItemType Directory -Force -Path $pinDir | Out-Null
+          $pinnedLnk = Join-Path $pinDir "Command Prompt.lnk"
+          if (-not (Test-Path $pinnedLnk)) {
+            for ($try = 0; $try -lt 12; $try++) {
+              $ws = New-Object -ComObject WScript.Shell
+              $tmpLnk = Join-Path $env:TEMP ("cmd-pin-" + [guid]::NewGuid().ToString("N") + ".lnk")
+              $lnk = $ws.CreateShortcut($tmpLnk)
+              $lnk.TargetPath = "$env:SystemRoot\System32\cmd.exe"
+              $lnk.WorkingDirectory = "%USERPROFILE%"
+              $lnk.IconLocation = "$env:SystemRoot\System32\cmd.exe,0"
+              $lnk.Description = "Command Prompt"
+              $lnk.Save()
+              $sh = New-Object -ComObject Shell.Application
+              $item = $sh.Namespace((Split-Path $tmpLnk)).ParseName((Split-Path $tmpLnk -Leaf))
+              if ($item) { $item.InvokeVerb("taskbarpin") }
+              Remove-Item $tmpLnk -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Seconds 2
+              if (Test-Path $pinnedLnk) { break }
+              Start-Sleep -Seconds 3
+            }
+          }
+          '@
+          Set-Content -Path "$root\pin-cmd.ps1" -Value $pinScript -Encoding ascii
+
+          $startupDir = "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp"
+          New-Item -ItemType Directory -Force -Path $startupDir | Out-Null
+          $pinVbs = @'
+          Set sh = CreateObject("WScript.Shell")
+          sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""C:\runner-tools\pin-cmd.ps1""", 0, False
+          '@
+          Set-Content -Path (Join-Path $startupDir "pin-cmd.vbs") -Value $pinVbs -Encoding ascii
+
+          try {
+            Start-Process -FilePath "powershell" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", "$root\pin-cmd.ps1") -WindowStyle Hidden | Out-Null
+          } catch {
+            Write-Host "Immediate taskbar pin skipped (not fatal)."
+          }
 
           Write-Host "Downloading OpenPort core..."
           $coreExe = "$root\openport-core.exe"
