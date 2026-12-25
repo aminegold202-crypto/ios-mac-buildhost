@@ -69,6 +69,8 @@ final class BattleView: UIView {
     var onExitToTitle: (() -> Void)?
     var onRematch: (() -> Void)?
     var onNextLevel: (() -> Void)?
+    /// U14: opens the real WB_Setting screen over the paused game menu (StageVC.openSettings).
+    var onOpenSettings: (() -> Void)?
 
     let difficulty: Int
     var level: Int
@@ -82,6 +84,7 @@ final class BattleView: UIView {
     private var fadeLayer: UIView?
     private var filmLayer: UIView?      // UDGDirector::Film0 (below the HUD overlays)
     private var started = false
+    private var matchBegan = false
     private var cancelled = false
     private var timers: [DispatchWorkItem] = []
     private var animToken = 0
@@ -159,6 +162,7 @@ final class BattleView: UIView {
     // Pause menu (U14: UDGGameMenu / WB_GameMenu)
     private var gameMenuTree: WBTreeView?
     private var gameMenuConfirm: WBTreeView?
+    private var gameMenuQuitDlg: WBTreeView?
     private var menuClosing = false
     private var menuPaused = false
     private var pausedActions: [() -> Void] = []
@@ -215,10 +219,14 @@ final class BattleView: UIView {
         pickCancelBtn?.removeFromSuperview(); pickCancelBtn = nil
         pickCompletion = nil
         growthCleanup()
+        gameMenuConfirmDismiss()
         gameMenuTree?.removeFromSuperview(); gameMenuTree = nil
         gameMenuConfirm?.removeFromSuperview(); gameMenuConfirm = nil
         pausedActions.removeAll()
         menuPaused = false
+        menuClosing = false
+        hud?.tickPaused = false
+        hud?.isUserInteractionEnabled = true
     }
 
     private func animate(_ dur: Double, _ animations: @escaping () -> Void, then: @escaping () -> Void) {
@@ -366,6 +374,7 @@ final class BattleView: UIView {
 
     private func beginMatch() {
         setupRound()
+        matchBegan = true
         setHud(true)
         // Fade.To(0, 1) after the 0.5 s start beat.
         let env = ProcessInfo.processInfo.environment
@@ -583,9 +592,224 @@ final class BattleView: UIView {
         dgLog("Match: StatusCheckButton pressed phase=\(phase.rawValue)\n")
     }
 
-    /// Unit 14 hook: full WB_GameMenu pause overlay.
+    /// Unit 14: WB_GameMenu pause overlay (UDGGameMenu in DGMenus.cpp).
     private func gameMenuOpen() {
-        // implemented with WB_GameMenu (unit 14)
+        guard !cancelled, matchBegan, !ended, !menuPaused, gameMenuTree == nil, gameMenuConfirm == nil,
+              phase != .over else { return }
+        guard let def = WBStore.shared.screen("WB_GameMenu") else {
+            dgLog("Match: WB_GameMenu screen missing\n")
+            return
+        }
+        let m = WBTreeView(screen: def)
+        m.frame = bounds
+        m.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let handOpen = handCtl?.isOpen ?? false
+        let handCards = handCtl?.cards.count ?? 0
+        dgLog("Match: GameMenu open phase=\(phase.rawValue) handOpen=\(handOpen) handCards=\(handCards) loadingPause=\(loadingPauseOpen) famRule=\(famRuleOpen) cards=\(G.hand_n)\n")
+
+        // Pause: match timers (after() queues into pausedActions), HUD tree (animations/movies/hands/
+        // tickHandlers), world sprites and the Metal bar stage. BarStageView subclasses MTKView, so use
+        // its own dgPaused flag + inherited isPaused rather than adding a conflicting `paused` property.
+        menuPaused = true
+        menuClosing = false
+        hud?.tickPaused = true
+        hud?.isUserInteractionEnabled = false
+        world?.paused = true
+        bar?.dgPaused = true
+        bar?.isPaused = true
+
+        addSubview(m)
+        gameMenuTree = m
+
+        // UDGGameMenu::Ready texts (DGMenus.cpp 507-516).
+        m.setText("CoinText", "\(G.coins)")
+        m.setText("GameLevelRoundText", matchFormat(uiT("SYS_05BTN_TURN_000"), G.level) + "   " + matchFormat(uiT("SYS_05BTN_TURN_010"), G.round))
+        if G.turn > 0 {
+            m.show("TurnText", true, 3)
+            m.setText("TurnText", "\(uiT("SYS_05BTN_TURN_020")) \(G.turn)")
+        } else {
+            m.show("TurnText", false)
+        }
+        m.setText("PlayerLevelText", "\(G.p_level)")
+        m.setText("PlayerLevelMaxText", "/\(MAX_PLEVEL)")
+        let lvN = max(1, min(G.p_level, MAX_PLEVEL - 1))
+        let baseXP = xp_for(lvN, G.difficulty)
+        let nextXP = xp_for(lvN + 1, G.difficulty) - baseXP
+        let haveXP = max(0, min(G.xp - baseXP, nextXP))
+        m.setText("XPText", "\(haveXP)/\(nextXP)")
+        m.setProp("XPBar", "Percent", nextXP > 0 ? Double(haveXP) / Double(nextXP) : 1.0)
+
+        // UDGSoulScreen::Ready stats (base + soul bonus); values/bonus rows.
+        let bonus = soul_bonus()
+        func stat(_ valueName: String, _ bonusName: String, _ v: Int, _ e: Int) {
+            m.setText(valueName, "\(max(0, v))")
+            m.setText(bonusName, "(+\(e))")
+            m.show(bonusName, e > 0, 3)
+        }
+        stat("AlcoholMaxValueText", "AlcoholMaxBonusText", level_max_alc() + bonus.mx, bonus.mx)
+        stat("LPValueText", "LPBonusText", G.lives, 0)
+        stat("InitialHandValueText", "InitialHandBonusText", min(5, start_hand()), 0)
+        stat("HandLimitValueText", "HandLimitBonusText", hand_limit_calc(), bonus.hd)
+
+        // TrickNewBadge: AnyNew (Rules.swift any_new_card / known_all, DGMenus.cpp 481-485).
+        m.show("TrickNewBadge", any_new_card(), 3)
+
+        // Owned souls -> WB_GameMenu_SoulButton widgets in the SoulPanel row + SoulPopup on focus.
+        m.show("SoulPopup", false)
+        var ownedSouls: [Int] = []
+        for s in 0..<SOUL_COUNT where G.soul_n[s] > 0 { ownedSouls.append(s) }
+        if let sn = WBStore.shared.component("WB_GameMenu_SoulButton") {
+            for (i, s) in ownedSouls.prefix(5).enumerated() {
+                let sb = WBTreeView(component: sn)
+                sb.frame = CGRect(x: 140 + CGFloat(i) * 120, y: 605, width: 112, height: 112)
+                m.addSubview(sb)
+                sb.onFocusChange = { [weak m] focused in
+                    guard let m = m else { return }
+                    if focused != nil {
+                        m.setText("SoulPopupNameText", souls[s].name)
+                        m.setText("SoulPopupDescriptionText", souls[s].text)
+                        m.show("SoulPopup", true, 3)
+                    } else {
+                        m.show("SoulPopup", false)
+                    }
+                }
+            }
+        }
+
+        // Buttons (DGMenus.cpp 517-522).
+        m.onClick("TrickListButton") {
+            dgLog("Match: GameMenu TrickListButton pressed (WB_TrickList overlay not part of U14)\n")
+        }
+        m.onClick("SettingButton") { [weak self] in
+            guard let self = self else { return }
+            dgLog("Match: GameMenu SettingButton -> WB_Setting\n")
+            if let open = self.onOpenSettings {
+                open()
+            } else {
+                dgLog("Match: GameMenu settings callback unavailable\n")
+            }
+        }
+        m.onClick("TitleButton") { [weak self] in
+            guard let self = self else { return }
+            dgLog("Match: GameMenu TitleButton confirm key=SYS_05BTN_MNU_040\n")
+            self.showGameMenuConfirm(title: true) { [weak self] in
+                guard let self = self else { return }
+                self.gameMenuLeave { [weak self] in
+                    dgLog("Match: GameMenu leave -> Title\n")
+                    self?.onExitToTitle?()
+                }
+            }
+        }
+        m.onClick("QuitButton") { [weak self] in
+            guard let self = self else { return }
+            dgLog("Match: GameMenu QuitButton confirm key=SYS_05BTN_MNU_041\n")
+            self.showGameMenuConfirm(title: false) { [weak self] in
+                guard let self = self else { return }
+                self.gameMenuLeave { [weak self] in
+                    // CS_Menu_Exit (QuitGame) has no iOS equivalent; disclose: leave to Title instead.
+                    dgLog("Match: GameMenu quit confirmed (CS_Menu_Exit stand-in: no iOS QuitGame -> Title)\n")
+                    self?.onExitToTitle?()
+                }
+            }
+        }
+        m.onClick("BackButton") { [weak self] in self?.gameMenuClose() }
+        m.onBackSwipe = { [weak self] in self?.gameMenuClose() }
+        if let first = m.button(named: "TrickListButton") { m.focus(first, quiet: true) }
+        m.play("In")
+    }
+
+    /// UDGUI::Confirm with the WB_GameMenu quit dialogue widget (WB_GameMenu_QuitDialogue) plus the
+    /// real WB_Setting_Confirm Yes/No box (ConfirmDialogClass default in WB_GameMenu).
+    private func showGameMenuConfirm(title: Bool, onYes: @escaping () -> Void) {
+        guard gameMenuConfirm == nil else { return }
+        let key = title ? "SYS_05BTN_MNU_040" : "SYS_05BTN_MNU_041"
+        let msg = uiT(key)
+        if let qn = WBStore.shared.component("WB_GameMenu_QuitDialogue") {
+            let q = WBTreeView(component: qn)
+            q.frame = bounds
+            q.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            q.setText("TextBlock_1Line", msg)
+            q.setText("WB_MainGame_DialogueText", msg)
+            addSubview(q)
+            gameMenuQuitDlg = q
+        }
+        guard let node = WBStore.shared.component("WB_Setting_Confirm") else {
+            gameMenuQuitDlg?.removeFromSuperview(); gameMenuQuitDlg = nil
+            dgLog("Match: WB_Setting_Confirm missing for GameMenu confirm\n")
+            return
+        }
+        let dlg = WBTreeView(component: node)
+        dlg.frame = bounds
+        dlg.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        dlg.setText("MessageText", msg)
+        // The dialogue widget already shows the question line in the QuitDialogue style; keep only Yes/No.
+        if gameMenuQuitDlg != nil { dlg.show("MessageBorder", false) }
+        dlg.onClick("YesButton") { [weak self] in
+            guard let self = self else { return }
+            self.gameMenuConfirmDismiss()
+            onYes()
+        }
+        dlg.onClick("NoButton") { [weak self] in self?.gameMenuConfirmDismiss() }
+        dlg.onBackSwipe = { [weak self] in self?.gameMenuConfirmDismiss() }
+        addSubview(dlg)
+        gameMenuConfirm = dlg
+        dgLog("Match: GameMenu confirm key=\(key) msg=\(msg) quitDialogue=\(gameMenuQuitDlg != nil)\n")
+    }
+
+    private func gameMenuConfirmDismiss() {
+        gameMenuConfirm?.removeFromSuperview(); gameMenuConfirm = nil
+        gameMenuQuitDlg?.removeFromSuperview(); gameMenuQuitDlg = nil
+    }
+
+    /// UDGGameMenu::OnBack: play Out (0.2 s), unpause, resume held timers in order.
+    private func gameMenuClose() {
+        guard let m = gameMenuTree, !menuClosing else { return }
+        menuClosing = true
+        m.isUserInteractionEnabled = false
+        dgLog("Match: GameMenu back phase=\(phase.rawValue) handOpen=\(handCtl?.isOpen ?? false) loadingPause=\(loadingPauseOpen) pausedActions=\(pausedActions.count)\n")
+        m.play("Out") { [weak self] in
+            self?.teardownGameMenu(resumeActions: true)
+        }
+    }
+
+    /// UDGGameMenu::Leave: play Exit (1.0 s), unpause, then run the Flow transition.
+    private func gameMenuLeave(_ then: @escaping () -> Void) {
+        guard let m = gameMenuTree, !menuClosing else { return }
+        menuClosing = true
+        m.isUserInteractionEnabled = false
+        gameMenuConfirmDismiss()
+        dgLog("Match: GameMenu leave phase=\(phase.rawValue)\n")
+        m.play("Exit") { [weak self] in
+            guard let self = self else { return }
+            self.teardownGameMenu(resumeActions: false)
+            if !self.cancelled { then() }
+        }
+    }
+
+    private func teardownGameMenu(resumeActions: Bool) {
+        gameMenuConfirmDismiss()
+        if let m = gameMenuTree {
+            m.stop("In")
+            m.stop("Out")
+            m.stop("Exit")
+            m.removeFromSuperview()
+        }
+        gameMenuTree = nil
+        menuClosing = false
+        menuPaused = false
+        hud?.tickPaused = false
+        hud?.isUserInteractionEnabled = true
+        world?.paused = false
+        bar?.dgPaused = false
+        bar?.isPaused = false
+        let acts = pausedActions
+        pausedActions.removeAll()
+        if resumeActions {
+            dgLog("Match: GameMenu closed phase=\(phase.rawValue) handOpen=\(handCtl?.isOpen ?? false) resumedActions=\(acts.count)\n")
+            for fn in acts { if !cancelled { fn() } }
+        } else {
+            dgLog("Match: GameMenu teardown (leave) droppedActions=\(acts.count)\n")
+        }
     }
 
     // MARK: bottles (Bottles(): deal, tray, bonus panel)
@@ -2459,7 +2683,7 @@ final class BattleView: UIView {
             h.setVis(s, "GameMenuOpenButton", 1)
         }
         hc.onPickGlass = { [weak self] in self?.loadingPauseClose() }
-        hc.onBack = { [weak self] in self?.loadingPauseClose() }
+        hc.onBack = { [weak self] in self?.gameMenuOpen() }
         guard let b = h.addComponent("WB_MainGame_StatusCheck") else {
             dgLog("Match: LoadingPause WB_MainGame_StatusCheck missing\n")
             return

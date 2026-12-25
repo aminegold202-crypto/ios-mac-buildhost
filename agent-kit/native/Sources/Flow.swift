@@ -1345,6 +1345,8 @@ final class StageVC: UIViewController {
         bv.onRematch = { [weak self] in self?.startMatch(tutorial: false) }
         // Next level / Search stand-in: the next match head applies level_advance when its condition is met.
         bv.onNextLevel = { [weak self] in self?.startMatch(tutorial: false) }
+        // U14: Game menu Settings opens the real WB_Setting screen over the paused match.
+        bv.onOpenSettings = { [weak self] in self?.openSettings() }
         stage.addSubview(bv)
         battle = bv
         current = bv
