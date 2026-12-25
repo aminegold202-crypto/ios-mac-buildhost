@@ -25,7 +25,9 @@ jobs:
           $keyDir = "C:\runner-tools\sshtest"
           New-Item -ItemType Directory -Force $keyDir | Out-Null
           Remove-Item "$keyDir\id_ed25519*" -Force -ErrorAction SilentlyContinue
-          & "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe" -t ed25519 -f "$keyDir\id_ed25519" -N '""' -C "test" | Out-Null
+          & "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe" -t ed25519 -f "$keyDir\id_ed25519" -N "" -C "test" | Out-Null
+          Write-Host "--- key check ---"
+          & "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe" -y -P "" -f "$keyDir\id_ed25519" 2>&1 | Select-Object -First 2
           Write-Host "--- key file ---"
           Get-Content "$keyDir\id_ed25519" | Select-Object -First 2
           Write-Host "--- pub ---"
