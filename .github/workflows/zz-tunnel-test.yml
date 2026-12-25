@@ -1,0 +1,104 @@
+name: zz-tunnel-test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  t:
+    runs-on: windows-2022
+    steps:
+      - name: Check OpenSSH availability
+        shell: pwsh
+        run: |
+          Write-Host "sshd exe: $(Test-Path "$env:SystemRoot\System32\OpenSSH\sshd.exe")"
+          Write-Host "ssh exe: $(Test-Path "$env:SystemRoot\System32\OpenSSH\ssh.exe")"
+          Get-Service sshd -ErrorAction SilentlyContinue | Format-List Name,Status,StartType
+          Get-WindowsCapability -Online -Name OpenSSH.Server* | Format-List Name,State
+
+      - name: Test frp and tunel.live
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          New-Item -ItemType Directory -Force C:\runner-tools\frp, C:\runner-tools\logs | Out-Null
+          $zip = "C:\runner-tools\frp\frp_0.68.0_windows_amd64.zip"
+          if (-not (Test-Path $zip)) {
+            Invoke-WebRequest -Uri "https://github.com/fatedier/frp/releases/download/v0.68.0/frp_0.68.0_windows_amd64.zip" -OutFile $zip -UseBasicParsing
+          }
+          Expand-Archive -Path $zip -DestinationPath C:\runner-tools\frp -Force
+          $frpc = (Get-ChildItem C:\runner-tools\frp -Recurse -Filter frpc.exe | Select-Object -First 1).FullName
+          Write-Host "frpc=$frpc"
+          $py = Start-Process -FilePath "python" -ArgumentList @("-m","http.server","18080","--bind","127.0.0.1") -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+
+          $cfg1 = @"
+serverAddr = "140.238.31.98"
+serverPort = 8000
+auth.method = "token"
+auth.token = "public.freefrp.com"
+log.to = "C:/runner-tools/logs/frpc-freefrp.log"
+log.level = "info"
+[[proxies]]
+name = "test-rdp"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 18080
+remotePort = 34567
+[[proxies]]
+name = "test-ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 18080
+remotePort = 34568
+"@
+          Set-Content C:\runner-tools\frp\freefrp.toml $cfg1 -Encoding ascii
+          $p1 = Start-Process -FilePath $frpc -ArgumentList @("-c","C:\runner-tools\frp\freefrp.toml") -PassThru -WindowStyle Hidden
+          Start-Sleep 8
+          Write-Host "--- freefrp log ---"
+          Get-Content C:\runner-tools\logs\frpc-freefrp.log -ErrorAction SilentlyContinue | Select-Object -Last 30
+          try { $r = Invoke-WebRequest -Uri "http://140.238.31.98:34567/" -UseBasicParsing -TimeoutSec 8; Write-Host "freefrp http: $($r.StatusCode)" } catch { Write-Host "freefrp http FAIL: $($_.Exception.Message)" }
+          try { $r = Invoke-WebRequest -Uri "http://140.238.31.98:34568/" -UseBasicParsing -TimeoutSec 8; Write-Host "freefrp http2: $($r.StatusCode)" } catch { Write-Host "freefrp http2 FAIL: $($_.Exception.Message)" }
+          Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue
+
+          $cfg2 = @"
+serverAddr = "frp.wo25.net"
+serverPort = 27100
+auth.method = "token"
+auth.token = "xqzr"
+transport.tls.enable = true
+log.to = "C:/runner-tools/logs/frpc-wo25.log"
+log.level = "info"
+[[proxies]]
+name = "test-rdp"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 18080
+remotePort = 32123
+[[proxies]]
+name = "test-ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 18080
+remotePort = 32124
+"@
+          Set-Content C:\runner-tools\frp\wo25.toml $cfg2 -Encoding ascii
+          $p2 = Start-Process -FilePath $frpc -ArgumentList @("-c","C:\runner-tools\frp\wo25.toml") -PassThru -WindowStyle Hidden
+          Start-Sleep 8
+          Write-Host "--- wo25 log ---"
+          Get-Content C:\runner-tools\logs\frpc-wo25.log -ErrorAction SilentlyContinue | Select-Object -Last 30
+          try { $r = Invoke-WebRequest -Uri "http://124.221.15.233:32123/" -UseBasicParsing -TimeoutSec 8; Write-Host "wo25 http: $($r.StatusCode)" } catch { Write-Host "wo25 http FAIL: $($_.Exception.Message)" }
+          try { $r = Invoke-WebRequest -Uri "http://124.221.15.233:32124/" -UseBasicParsing -TimeoutSec 8; Write-Host "wo25 http2: $($r.StatusCode)" } catch { Write-Host "wo25 http2 FAIL: $($_.Exception.Message)" }
+          Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
+
+          $ssh = "$env:SystemRoot\System32\OpenSSH\ssh.exe"
+          $err = "C:\runner-tools\logs\tunel.err"; $out = "C:\runner-tools\logs\tunel.out"
+          $p3 = Start-Process -FilePath $ssh -ArgumentList @("-N","-T","-o","StrictHostKeyChecking=no","-o","UserKnownHostsFile=NUL","-o","BatchMode=yes","-o","ExitOnForwardFailure=yes","-o","ServerAliveInterval=30","-p","2200","-R","0:127.0.0.1:18080","guest@sgp.tunel.live") -PassThru -WindowStyle Hidden -RedirectStandardError $err -RedirectStandardOutput $out
+          Start-Sleep 8
+          $txt = (Get-Content $err -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content $out -Raw -ErrorAction SilentlyContinue)
+          Write-Host "--- tunel output ---"
+          Write-Host $txt
+          if ($txt -match 'Allocated port (\d+) for remote forward to 127\.0\.0\.1:18080') {
+            $port = $Matches[1]
+            try { $r = Invoke-WebRequest -Uri "http://3.0.93.23:$port/" -UseBasicParsing -TimeoutSec 8; Write-Host "tunel http: $($r.StatusCode) port=$port" } catch { Write-Host "tunel http FAIL: $($_.Exception.Message)" }
+          } else { Write-Host "tunel no allocated port" }
+          Stop-Process -Id $p3.Id -Force -ErrorAction SilentlyContinue
+          Stop-Process -Id $py.Id -Force -ErrorAction SilentlyContinue
