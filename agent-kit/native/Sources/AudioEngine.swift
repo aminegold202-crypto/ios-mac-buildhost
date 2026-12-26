@@ -462,7 +462,9 @@ final class AudioEngine: NSObject {
         var once = false
         if b.hasSuffix("_Once") { once = true; b = String(b.dropLast(5)) }
         if b.hasPrefix("SC_") { b = String(b.dropFirst(3)) }
-        eventBGM(b, fadeIn: fadeIn, fadeOut: fadeOut, loop: !once, owner: keepAfterScript ? owner : 0)
+        // DGScript.cpp:731: owner is 0 when bKeepAfterScriptEnd is true (ScriptEnds must not stop it),
+        // else the current run id so UDGUI::ScriptEnds stops the event tune.
+        eventBGM(b, fadeIn: fadeIn, fadeOut: fadeOut, loop: !once, owner: keepAfterScript ? 0 : owner)
     }
 
     // MARK: SE / voice

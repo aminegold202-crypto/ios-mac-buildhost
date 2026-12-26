@@ -69,6 +69,9 @@ final class BattleView: UIView, DGPlatformSuspendable {
     var onNextLevel: (() -> Void)?
     /// U14: opens the real WB_Setting screen over the paused game menu (StageVC.openSettings).
     var onOpenSettings: (() -> Void)?
+    /// G04: post-match script gate (StageVC.presentEvents). Scripts run before SearchSetup/Growth.
+    /// Arguments: root script names, host flags (`bOverkill`, `bSealed`), completion callback.
+    var postMatchEvent: ((_ scripts: [String], _ flags: [String: Double], _ then: @escaping () -> Void) -> Void)?
 
     let difficulty: Int
     var level: Int
@@ -2093,95 +2096,148 @@ final class BattleView: UIView, DGPlatformSuspendable {
             let first = !G.challenge && G.level == 1 && !G.fam_won
             G.fam_won = true
             G.search_win = true
-            // CS_EVENT_010_00:3,10 / CS_Battle_Win:24,43: SetBGMVolume 0/.3 + me002 (bgm130 belongs to the win dialogue, collapsed by the Search stand-in).
-            AudioEngine.shared.musicLevel(0, duration: 0.3)
-            AudioEngine.shared.playSE("me002", ui: true)
             dgLog("Match: victory coins=+\(w.coins) total=\(G.coins) overkill=\(w.overkill) first=\(first) level=\(G.level) wins=\(G.level_wins) run_xp=\(G.run_xp)\n")
-            // CS_EVENT_010_00 / CS_Battle_Win -> SearchSetup(true) (level_won + search_begin + SaveRun) -> Search's
-            // CS_Search_StartFromWin ShowLevelUp -> Growth("", false, false). The Search 3D scene is a disclosed stand-in,
-            // so the SearchSetup state runs here before the growth screen and Flow continues straight to the next match.
-            level_won()
-            search_begin(true)
-            // SearchSetup: result script ended (SetBGMVolume owner -> level 1), SwitchPhase, SearchMusic(true).
-            AudioEngine.shared.musicLevel(1, duration: 0.3)
-            AudioEngine.shared.playSE("SwitchPhase", ui: true)
-            searchMusic(bWin: true)
-            G.where_ = 1
-            G.in_room = false
-            save_run()
-            rules_trace("search_setup win")
-            dgLog("Match: SearchSetup(true) level=\(G.level) round=\(G.round) wins=\(G.level_wins) lives=\(G.lives) xp=\(G.xp) p_level=\(G.p_level) keys=\(G.keys) run_xp=\(G.run_xp)\n")
-            growth(retry: "", bLeftOnly: false, bOver: false) { [weak self] _ in
+            // DGMatch.cpp:144-146: coins then CS_EVENT_010_00 (first win) / CS_Battle_Win, then SearchSetup(true).
+            // G04 path plays the real script first so KeyItemsReturnOnWin / AdvanceConditionMetOnWin / FamOverkill
+            // see the same pre-level_won state as the original; SearchSetup + Growth follow when it finishes.
+            let scripts = [first ? "CS_EVENT_010_00" : "CS_Battle_Win"]
+            let flags: [String: Double] = ["bOverkill": w.overkill ? 1 : 0, "bSealed": 0]
+            let finishWin = { [weak self] in
                 guard let self = self, !self.cancelled else { return }
-                self.dgResultNext("win -> next match (Search stand-in)")
-                self.onNextLevel?()
+                self.setupAfterWin()
+                self.growth(retry: "", bLeftOnly: false, bOver: false) { [weak self] _ in
+                    guard let self = self, !self.cancelled else { return }
+                    self.dgResultNext("win -> next match (Search stand-in)")
+                    self.onNextLevel?()
+                }
+            }
+            if postMatchEvent != nil {
+                postMatchThen(scripts, flags: flags) { finishWin() }
+            } else {
+                // Fallback without the G04 gate: native stand-in audio collapsed from the same scripts.
+                // CS_EVENT_010_00:2-3 / CS_Battle_Win:1,24,43: SetBGMVolume 0/.3 + me002.
+                AudioEngine.shared.musicLevel(0, duration: 0.3)
+                AudioEngine.shared.playSE("me002", ui: true)
+                finishWin()
             }
         case 2:
             if G.lives <= 0 {
-                // CS_EVENT_020_00:0-2,17-18: SetBGMVolume 0/.3, me004, Playerlimit, PlayBGM bgm200 (keep after script), SetBGMVolume 1/.5.
-                // The skipped ending card (CS_Battle_GameOver:3) then sets 0.3/.3, the level that persists on the Growth screen.
-                AudioEngine.shared.musicLevel(0, duration: 0.3)
-                AudioEngine.shared.playSE("me004", ui: true)
-                AudioEngine.shared.playSE("Playerlimit", ui: true)
-                AudioEngine.shared.scriptPlayBGM("bgm200", fadeIn: 1, fadeOut: 1, keepAfterScript: true)
-                AudioEngine.shared.musicLevel(0.3, duration: 0.3)
-                // CS_EVENT_020_00 + CS_Battle_GameOver lead to AchieveEnding(1) and Growth("", false, true); ending scenes are a native stand-in (state only).
-                // DGScript.cpp:769 AchieveEnding: endings bits, Progress->Endings, challenge unlock for ID >= 10, Sync, Save.
-                progressionAchieveEnding(1)
-                save_run()
-                rules_trace("game_over ending=1")
-                dgLog("Match: game over ending=1 lives=\(G.lives) run_xp=\(G.run_xp) xp=\(G.xp)\n")
-                growth(retry: "", bLeftOnly: false, bOver: true) { [weak self] result in
+                // DGMatch.cpp:150: CS_EVENT_020_00 -> CS_Battle_GameOver (ending 1) -> Growth over -> Title.
+                let flags: [String: Double] = ["bOverkill": 0, "bSealed": 0]
+                let finishGameOver = { [weak self] in
                     guard let self = self, !self.cancelled else { return }
-                    if G.challenge { native_new_challenge() } else { native_new_game(G.difficulty) }
-                    if result == 1 {
-                        save_run()
-                        self.dgResultNext("over result=1 -> title")
-                        self.onExitToTitle?()
-                    } else {
-                        G.seen_opening = true
-                        G.retry = true
-                        self.dgResultNext("over result=2 -> rematch")
-                        self.onRematch?()
+                    // Normal path: CS_Battle_GameOver's AchieveEnding(1) already recorded it. Fallback only
+                    // if the script was unavailable or did not reach it.
+                    if ((G.endings >> 1) & 1) == 0 || !dgProgress.endings.contains(1) { progressionAchieveEnding(1) }
+                    save_run()
+                    rules_trace("game_over ending=1")
+                    dgLog("Match: game over ending=1 lives=\(G.lives) run_xp=\(G.run_xp) xp=\(G.xp)\n")
+                    self.growth(retry: "", bLeftOnly: false, bOver: true) { [weak self] result in
+                        guard let self = self, !self.cancelled else { return }
+                        if G.challenge { native_new_challenge() } else { native_new_game(G.difficulty) }
+                        if result == 1 {
+                            save_run()
+                            self.dgResultNext("over result=1 -> title")
+                            self.onExitToTitle?()
+                        } else {
+                            G.seen_opening = true
+                            G.retry = true
+                            self.dgResultNext("over result=2 -> rematch")
+                            self.onRematch?()
+                        }
                     }
                 }
+                if postMatchEvent != nil {
+                    postMatchThen(["CS_EVENT_020_00", "CS_Battle_GameOver"], flags: flags) { finishGameOver() }
+                } else {
+                    // Fallback: CS_EVENT_020_00:0-2,17-18 audio, then the CS_Battle_GameOver ending state.
+                    AudioEngine.shared.musicLevel(0, duration: 0.3)
+                    AudioEngine.shared.playSE("me004", ui: true)
+                    AudioEngine.shared.playSE("Playerlimit", ui: true)
+                    AudioEngine.shared.scriptPlayBGM("bgm200", fadeIn: 1, fadeOut: 1, keepAfterScript: true)
+                    AudioEngine.shared.musicLevel(0.3, duration: 0.3)
+                    finishGameOver()
+                }
             } else {
-                // CS_Battle_Lose:1-2 SetBGMVolume 0/.3 + me004 (bgm150_2 / Blackout belong to the Lose dialogue collapsed by the Search stand-in).
-                AudioEngine.shared.musicLevel(0, duration: 0.3)
-                AudioEngine.shared.playSE("me004", ui: true)
-                // CS_Battle_Lose -> StartSearchMode(false) -> SearchSetup(false): --lives, search_begin(false), SaveRun;
-                // then CS_Search_StartFromLose's ShowLevelUp opens the non-over Growth screen.
-                G.lives -= 1
-                search_begin(false)
-                // SearchSetup: result script ended (level 1), SwitchPhase, SearchMusic(false) = bgm160.
-                AudioEngine.shared.musicLevel(1, duration: 0.3)
-                AudioEngine.shared.playSE("SwitchPhase", ui: true)
-                searchMusic(bWin: false)
-                G.where_ = 1
-                G.in_room = false
-                save_run()
-                rules_trace("search_setup lose")
-                dgLog("Match: SearchSetup(false) lives=\(G.lives) level=\(G.level) round=\(G.round) keys=\(G.keys) run_xp=\(G.run_xp)\n")
-                growth(retry: "", bLeftOnly: false, bOver: false) { [weak self] _ in
+                // DGMatch.cpp:151: CS_Battle_Lose -> StartSearchMode(false) -> SearchSetup(false) ->
+                // CS_Search_StartFromLose (Search stand-in) ShowLevelUp -> Growth.
+                let flags: [String: Double] = ["bOverkill": 0, "bSealed": 0]
+                let finishLose = { [weak self] in
                     guard let self = self, !self.cancelled else { return }
-                    self.dgResultNext("lose -> next match (Search stand-in)")
-                    self.onNextLevel?()
+                    self.setupAfterLose()
+                    self.growth(retry: "", bLeftOnly: false, bOver: false) { [weak self] _ in
+                        guard let self = self, !self.cancelled else { return }
+                        self.dgResultNext("lose -> next match (Search stand-in)")
+                        self.onNextLevel?()
+                    }
+                }
+                if postMatchEvent != nil {
+                    postMatchThen(["CS_Battle_Lose"], flags: flags) { finishLose() }
+                } else {
+                    // Fallback: CS_Battle_Lose:1-2 SetBGMVolume 0/.3 + me004.
+                    AudioEngine.shared.musicLevel(0, duration: 0.3)
+                    AudioEngine.shared.playSE("me004", ui: true)
+                    finishLose()
                 }
             }
         default:
             // CS_Battle_Draw: victory_coins + add_coins, then RestartMainGame -> Next = Match.
             let w = victory_coins()
             add_coins(w.coins)
-            // CS_Battle_Draw:1-2 SetBGMVolume 0/.3 + me004; ScriptEnds restores level 1 when the script ends at RestartMainGame.
-            AudioEngine.shared.musicLevel(0, duration: 0.3)
-            AudioEngine.shared.playSE("me004", ui: true)
             dgLog("Match: draw coins=+\(w.coins) total=\(G.coins) run_xp=\(G.run_xp) -> RestartMainGame\n")
-            after(dgFast ? 0.08 : 0.8) { [weak self] in
-                guard let self = self, !self.cancelled else { return }
-                AudioEngine.shared.musicLevel(1, duration: 0.3)
-                self.onRematch?()
+            let flags: [String: Double] = ["bOverkill": 0, "bSealed": 0]
+            if postMatchEvent != nil {
+                postMatchThen(["CS_Battle_Draw"], flags: flags) { [weak self] in
+                    guard let self = self, !self.cancelled else { return }
+                    self.onRematch?()
+                }
+            } else {
+                // Fallback: CS_Battle_Draw:1-2 SetBGMVolume 0/.3 + me004; ScriptEnds restores level 1.
+                AudioEngine.shared.musicLevel(0, duration: 0.3)
+                AudioEngine.shared.playSE("me004", ui: true)
+                after(dgFast ? 0.08 : 0.8) { [weak self] in
+                    guard let self = self, !self.cancelled else { return }
+                    AudioEngine.shared.musicLevel(1, duration: 0.3)
+                    self.onRematch?()
+                }
             }
         }
+    }
+
+    /// SearchSetup(true) after a win (DGSearch.cpp:164-175, DGMatch.cpp:146): level_won + search_begin +
+    /// SwitchPhase/SearchMusic + SaveRun. Kept after the win script to preserve its pre-level_won conditions.
+    private func setupAfterWin() {
+        level_won()
+        search_begin(true)
+        AudioEngine.shared.musicLevel(1, duration: 0.3)
+        AudioEngine.shared.playSE("SwitchPhase", ui: true)
+        searchMusic(bWin: true)
+        G.where_ = 1
+        G.in_room = false
+        save_run()
+        rules_trace("search_setup win")
+        dgLog("Match: SearchSetup(true) level=\(G.level) round=\(G.round) wins=\(G.level_wins) lives=\(G.lives) xp=\(G.xp) p_level=\(G.p_level) keys=\(G.keys) run_xp=\(G.run_xp)\n")
+    }
+
+    /// SearchSetup(false) after a loss (DGSearch.cpp:164-175, DGMatch.cpp:151): --lives + search_begin(false) +
+    /// SwitchPhase/SearchMusic(false) + SaveRun. Runs after CS_Battle_Lose so RemainLife reads the pre-loss value.
+    private func setupAfterLose() {
+        G.lives -= 1
+        search_begin(false)
+        AudioEngine.shared.musicLevel(1, duration: 0.3)
+        AudioEngine.shared.playSE("SwitchPhase", ui: true)
+        searchMusic(bWin: false)
+        G.where_ = 1
+        G.in_room = false
+        save_run()
+        rules_trace("search_setup lose")
+        dgLog("Match: SearchSetup(false) lives=\(G.lives) level=\(G.level) round=\(G.round) keys=\(G.keys) run_xp=\(G.run_xp)\n")
+    }
+
+    /// G04: runs the post-match script(s) through Flow.presentEvents (EventScene over the battle stage) and
+    /// calls `then` when they finish. Without a gate it runs `then` directly (fallback).
+    private func postMatchThen(_ scripts: [String], flags: [String: Double] = [:], _ then: @escaping () -> Void) {
+        if let gate = postMatchEvent { gate(scripts, flags) { then() } } else { then() }
     }
 
     private func dgResultNext(_ s: String) {

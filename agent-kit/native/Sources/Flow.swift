@@ -148,6 +148,8 @@ final class StageVC: UIViewController {
     var selectGuide: WBTreeView?
     var handTree: WBTreeView?
     var settings: SettingsController?
+    /// G04: current data-driven event host (`presentEvent`), cancelled by `clearStage`.
+    var eventScene: EventScene?
     private var selectPicked = false
     var screenToken = 0
     var debugScreen: String? = nil
@@ -195,6 +197,11 @@ final class StageVC: UIViewController {
                 case "fullcg": self.showFullCG(refuse: step != 1, step: step)
                 case "match": self.startMatch(tutorial: false)
                 case "tutorial": self.startMatch(tutorial: true)
+                case "event":
+                    let ev = ProcessInfo.processInfo.environment["DG_EVENT"] ?? "CS_EVENT_010_00"
+                    self.presentEvent(ev, eventId: "debug:" + ev)
+                case "ending":
+                    self.presentEvent("CS_Battle_GameOver", eventId: "debug:ending")
                 case "challenge":
                     // DGUI.cpp:164 DG_SCREEN=Challenge -> D->NewChallenge(); D->Begin(true).
                     self.challengeRun = true
@@ -296,6 +303,9 @@ final class StageVC: UIViewController {
         selectGuide = nil
         handTree = nil
         settings = nil
+        eventScene?.onEventFinished = nil
+        eventScene?.cancel()
+        eventScene = nil
         selectPicked = false
         current = nil
         battle = nil
@@ -1621,9 +1631,81 @@ final class StageVC: UIViewController {
         bv.onNextLevel = { [weak self] in self?.startMatch(tutorial: false) }
         // U14: Game menu Settings opens the real WB_Setting screen over the paused match.
         bv.onOpenSettings = { [weak self] in self?.openSettings() }
+        // G04: post-match event/ending scripts run through EventScene over the battle stage
+        // (preserveStage) so MatchUI still owns Growth/SearchSetup state transitions afterwards.
+        bv.postMatchEvent = { [weak self] scripts, flags, then in
+            guard let self = self else { return }
+            self.presentEvents(scripts, flags: flags, preserveStage: true, then: then)
+        }
         stage.addSubview(bv)
         battle = bv
         current = bv
+    }
+
+    // MARK: Event-script runtime (G04)
+
+    /// Runs one `Scripts.json` root script through `EventScene` (`ScriptRuntime` + `ScriptHost`).
+    /// Completion is reported through `dgEventFinished(eventId)` and the optional `onFinish` closure.
+    /// `preserveStage: true` keeps the BattleView underneath (post-match scripts run before Growth).
+    func presentEvent(_ script: String, eventId: String? = nil, args: [String: Double] = [:], flags: [String: Double] = [:], preserveStage: Bool = false, onFinish: ((String) -> Void)? = nil) {
+        if !preserveStage {
+            clearStage()
+        } else {
+            eventScene?.onEventFinished = nil
+            eventScene?.cancel()
+            eventScene = nil
+        }
+        let scene = EventScene(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        scene.onEventFinished = { [weak self, weak scene] id in
+            guard let self = self, let scene = scene, self.eventScene === scene else { return }
+            self.dgEventFinished(id)
+            if preserveStage {
+                scene.onEventFinished = nil
+                scene.cancel()
+                if self.eventScene === scene { self.eventScene = nil }
+                if self.current === scene { self.current = self.battle }
+            }
+            if let fn = onFinish {
+                fn(id)
+            } else {
+                self.afterEventScript(id)
+            }
+        }
+        eventScene = scene
+        stage.addSubview(scene)
+        current = scene
+        if !scene.run(script: script, eventId: eventId ?? script, args: args, flags: flags) {
+            dgLog("StageVC: event script missing \(script)\n")
+            // `ScriptRuntime.start` already fired the finish callbacks; keep the debug stage tidy.
+            if eventScene === scene { eventScene = nil }
+            if current === scene { current = preserveStage ? battle : nil }
+        }
+    }
+
+    /// Runs `scripts` in order through `presentEvent`, then calls `then` (post-match routing).
+    func presentEvents(_ scripts: [String], flags: [String: Double] = [:], preserveStage: Bool = false, then: @escaping () -> Void) {
+        guard !scripts.isEmpty else { then(); return }
+        presentEvent(scripts[0], flags: flags, preserveStage: preserveStage) { [weak self] _ in
+            guard let self = self else { return }
+            if scripts.count <= 1 {
+                then()
+            } else {
+                self.presentEvents(Array(scripts.dropFirst()), flags: flags, preserveStage: preserveStage, then: then)
+            }
+        }
+    }
+
+    /// Central `onEventFinished(eventId)` hook (G05 endings/credits, G06 may extend). `Flow`'s own
+    /// navigation is performed by the per-call `onFinish`; debug-only event runs return to title.
+    func dgEventFinished(_ eventId: String) {
+        dgLog("StageVC: onEventFinished \(eventId) endings=\(eventScene?.endingAchieved ?? []) retryFrom=\(eventScene?.retryFrom ?? 0)\n")
+    }
+
+    private func afterEventScript(_ eventId: String) {
+        if debugScreen == "event" || debugScreen == "ending" {
+            dgLog("StageVC: debug event \(eventId) finished, returning to title\n")
+            showTitle()
+        }
     }
 }
 
