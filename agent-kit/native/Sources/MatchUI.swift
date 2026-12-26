@@ -40,6 +40,7 @@ private final class MatchGrowthBox {
     var active = true
     var bOver = false
     var bLeftOnly = false
+    var bOnly = false     // DGMatch.cpp:508 bOnly (challenge after an ending): skip rows/apply_xp/gauge
     var retry = ""
     var scope: WBNodeView?
     var gauge: WBNodeView?
@@ -180,6 +181,8 @@ final class BattleView: UIView, DGPlatformSuspendable {
     // Match end / Growth (U13: DGMatch.cpp Match end + Growth)
     private var ended = false
     private var growthBox: MatchGrowthBox?
+    // DGMatch.cpp:508/509 + DGScript.cpp:932: true once HideEnding completed; Growth over consumes it.
+    private var bEndBack = false
     // Pause menu (U14: UDGGameMenu / WB_GameMenu)
     private var gameMenuTree: WBTreeView?
     private var gameMenuConfirm: WBTreeView?
@@ -637,6 +640,7 @@ final class BattleView: UIView, DGPlatformSuspendable {
             updateRoundTexts(roundShown)
             // DGMatchUI.cpp:368 UDGRound::Slide(true)
             AudioEngine.shared.playSE("RoundStart", ui: true)
+            dgLog("Match: SE RoundStart\n")
             h.play("In", scope: v) { [weak self] in self?.roundWait = 0.2 }
         } else if roundIn {
             roundIn = false
@@ -1037,6 +1041,8 @@ final class BattleView: UIView, DGPlatformSuspendable {
         guard !cancelled else { return }
         phase = .bottles
         bTwo = false; bBell = false; halve = 0
+        // DGMatch.cpp:200 bBanner is local to Bottles(): the round/rule banners slide in once per turn.
+        bannerShown = false
         drinkYou = [-1, -1]; drinkHer = [-1, -1]
         bottleBusy = false
         bottleShuffleGen += 1
@@ -2192,8 +2198,12 @@ final class BattleView: UIView, DGPlatformSuspendable {
                 // G05: WB_Ending card / HideEnding via EndingDirector (G04 EventScene delegates the script
                 // commands to it; the non-script fallback drives presentGameOverEnding directly).
                 let flags: [String: Double] = ["bOverkill": 0, "bSealed": 0]
-                let showGrowth = { [weak self] in
+                // DGMatch.cpp:508 bCut = bOver && bEndBack. HideEnding (DGScript.cpp:932) sets bEndBack on the
+                // script path; the EndingDirector fallback sets the same cut when its HideEnding completes.
+                let gameOverCut = (postMatchEvent != nil) && (ScriptLib.shared.script("CS_Battle_GameOver")?.contains { $0.kind == .op && $0.name == "HideEnding" } ?? false)
+                let showGrowth = { [weak self] (cut: Bool) in
                     guard let self = self, !self.cancelled else { return }
+                    self.bEndBack = cut
                     self.growth(retry: "", bLeftOnly: false, bOver: true) { [weak self] result in
                         guard let self = self, !self.cancelled else { return }
                         if G.challenge { native_new_challenge() } else { native_new_game(G.difficulty) }
@@ -2214,7 +2224,9 @@ final class BattleView: UIView, DGPlatformSuspendable {
                     // Normal script path: CS_Battle_GameOver's AchieveEnding(1) already recorded it.
                     // Fallback only if the script was unavailable or did not reach it.
                     if ((G.endings >> 1) & 1) == 0 || !dgProgress.endings.contains(1) { progressionAchieveEnding(1) }
-                    save_run()
+                    // DGMatch.cpp:150 has no SaveRun here (AchieveEnding / Growth use Sync + U->Save, no toast).
+                    sync_progress()
+                    progress_save()
                     rules_trace("game_over ending=1")
                     dgLog("Match: game over ending=1 lives=\(G.lives) run_xp=\(G.run_xp) xp=\(G.xp)\n")
                 }
@@ -2224,7 +2236,7 @@ final class BattleView: UIView, DGPlatformSuspendable {
                     // HideEnding .3/.2 (delegated to EndingDirector by EventScene), then Growth over.
                     postMatchThen(["CS_EVENT_020_00", "CS_Battle_GameOver"], flags: flags) { [weak self] in
                         finishGameOverState()
-                        showGrowth()
+                        showGrowth(gameOverCut)
                     }
                 } else {
                     // Fallback: CS_EVENT_020_00:0-2,17-18 audio + CS_Battle_GameOver ending via EndingDirector
@@ -2235,8 +2247,8 @@ final class BattleView: UIView, DGPlatformSuspendable {
                     AudioEngine.shared.scriptPlayBGM("bgm200", fadeIn: 1, fadeOut: 1, keepAfterScript: true)
                     AudioEngine.shared.musicLevel(1, duration: 0.5)
                     finishGameOverState()
-                    if !EndingDirector.shared.presentGameOverEnding(onDone: showGrowth) {
-                        showGrowth()
+                    if !EndingDirector.shared.presentGameOverEnding(onDone: { showGrowth(true) }) {
+                        showGrowth(false)
                     }
                 }
             } else {
@@ -2365,11 +2377,16 @@ final class BattleView: UIView, DGPlatformSuspendable {
             done(0)
             return
         }
+        // DGMatch.cpp:508: bCut = bOver && bEndBack; bOnly = bCut && G.challenge && Retry.IsEmpty(); bEndBack = false.
+        let bCut = bOver && bEndBack
+        let bOnly = bCut && G.challenge && retry.isEmpty()
+        bEndBack = false
         guard let h = hud else { dgLog("Growth: no hud\n"); done(bOver ? 1 : 0); return }
         growthCleanup()
         let box = MatchGrowthBox()
         box.bOver = bOver
         box.bLeftOnly = bLeftOnly
+        box.bOnly = bOnly
         box.retry = retry
         box.L0 = G.p_level
         box.X0 = G.xp
@@ -2385,16 +2402,25 @@ final class BattleView: UIView, DGPlatformSuspendable {
         box.scope = sc
         h.setVis(sc, "SkipButton", 1)
         if !bOver { h.setVis(sc, "BK", 1) }
-        h.play("FadeIn", scope: sc)
+        // DGMatch.cpp:508: if (!bCut) S->Play(FadeIn); if (bOnly) S->Show(VerticalBox_67, false).
+        if !bCut { h.play("FadeIn", scope: sc) }
+        if bOnly { h.setVis(sc, "VerticalBox_67", 1) }
         let gauge = h.find(sc, "WB_GameOver_Gauge")
         box.gauge = gauge
         udgGaugeInit(gauge, xp: box.X0, level: box.L0, diff: G.difficulty)
-        dgLog("Growth: open bOver=\(bOver) bLeftOnly=\(bLeftOnly) L0=\(box.L0) X0=\(box.X0) run_xp=\(G.run_xp) xp=\(G.xp) coins=\(G.coins) lives=\(G.lives) diff=\(G.difficulty)\n")
-        gAfter(dgFast ? 0.05 : 0.7, box) { [weak self] in self?.growthOpen(box) }
+        dgLog("Growth: open bOver=\(bOver) bLeftOnly=\(bLeftOnly) bCut=\(bCut) bOnly=\(bOnly) L0=\(box.L0) X0=\(box.X0) run_xp=\(G.run_xp) xp=\(G.xp) coins=\(G.coins) lives=\(G.lives) diff=\(G.difficulty)\n")
+        // DGMatch.cpp:509: Wait(bCut ? .2f : .7f).
+        gAfter(dgFast ? 0.05 : (bCut ? 0.2 : 0.7), box) { [weak self] in self?.growthOpen(box) }
     }
 
     private func growthOpen(_ box: MatchGrowthBox) {
         guard let h = hud, let sc = box.scope else { return }
+        if box.bOnly {
+            // DGMatch.cpp:510-523: bOnly skips rows / apply_xp / SkipButton / gauge loop; straight to Sync + U->Save + choice.
+            dgLog("Growth: bOnly skip rows/apply_xp/gauge loop\n")
+            growthAfterXp(box)
+            return
+        }
         // the four values of the level stand there from the start; a level gained puts arrows and new numbers beside them
         let cats = ["SYS_05BTN_MNU_020", "SYS_05BTN_MNU_022", "SYS_05BTN_MNU_023", "SYS_05BTN_MNU_021"]
         if let rb = h.find(sc, "VerticalBox_StatusUpRoot") {
@@ -2409,8 +2435,9 @@ final class BattleView: UIView, DGPlatformSuspendable {
             h.relayout()
         }
         let gained = apply_xp()
+        // DGMatch.cpp:516: apply_xp(); Sync(); U->Save() — progress-only save, no SaveRun/toast.
         sync_progress()
-        save_run()
+        progress_save()
         box.X1 = G.xp
         box.curX = box.X0
         box.curLv = box.L0
@@ -2510,8 +2537,9 @@ final class BattleView: UIView, DGPlatformSuspendable {
 
     private func growthAfterXp(_ box: MatchGrowthBox) {
         guard let h = hud, box.active else { return }
+        // DGMatch.cpp:524: Sync(); U->Save() — progress-only save, no SaveRun/toast.
         sync_progress()
-        save_run()
+        progress_save()
         rules_trace("growth end")
         let env = ProcessInfo.processInfo.environment
         if !box.bOver {

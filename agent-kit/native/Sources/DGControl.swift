@@ -131,6 +131,11 @@ final class DGControlServer {
     private func handleTouch(_ fd: Int32, _ body: Data) {
         guard let obj = try? JSONSerialization.jsonObject(with: body),
               let j = obj as? [String: Any] else {
+            // H10: surface malformed viewer payloads instead of only returning HTTP 400.
+            let preview = String(decoding: body.prefix(96), as: UTF8.self)
+                .replacingOccurrences(of: "\r", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
+            dgLog("DGTOUCH http bad json bytes=\(body.count) body=\(preview)\n")
             sendText(fd, 400, "application/json", "{\"ok\":false,\"error\":\"bad json\"}")
             return
         }
@@ -139,7 +144,11 @@ final class DGControlServer {
         let x = (j["x"] as? NSNumber)?.doubleValue ?? 0.5
         let y = (j["y"] as? NSNumber)?.doubleValue ?? 0.5
         DispatchQueue.main.async {
-            StageVC.current?.dgRemoteTouch(phase: phase, id: id, nx: x, ny: y)
+            guard let stage = StageVC.current else {
+                dgLog("DGTOUCH http drop phase=\(phase) id=\(id) reason=no-stage\n")
+                return
+            }
+            stage.dgRemoteTouch(phase: phase, id: id, nx: x, ny: y)
         }
         sendText(fd, 200, "application/json", "{\"ok\":true}")
     }

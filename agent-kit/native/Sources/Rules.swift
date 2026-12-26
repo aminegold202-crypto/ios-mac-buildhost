@@ -488,7 +488,7 @@ struct DGProgressData: Codable {
     var difficulty = 0
     var level = 1
     var totalXP = 0
-    var coins = 100
+    var coins = 0
     var gameLevel = 1
     var round = 1
     var challengeUnlocked = false

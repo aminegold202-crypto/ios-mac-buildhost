@@ -332,11 +332,12 @@ final class EndingDirector {
     func showEnding(_ spec: EndingSpec, autoMode: Bool = false, onNext: (() -> Void)? = nil,
                     holdNext: EndingHoldNext? = nil) -> EndingOverlay? {
         guard let stage = StageVC.current?.stage else { return nil }
+        // DGScript.cpp:919 Drop(Ending) happens before the new overlay is built.
+        cancelCurrent()
         guard let def = WBStore.shared.screen("WB_Ending") else {
             dgLog("Ending: WB_Ending layout missing\n")
             return nil
         }
-        cancelCurrent()
         let tree = WBTreeView(screen: def)
         tree.frame = stage.bounds
 
@@ -446,7 +447,9 @@ final class EndingDirector {
     private func tick(_ dt: CGFloat) {
         guard let ov = overlay else { return }
         ov.tick(dt)
-        if ov.finished { overlay = nil }
+        // The hide completion can resume the script and re-enter showEnding synchronously; only
+        // clear the finished overlay that is still the current one.
+        if overlay === ov && ov.finished { overlay = nil }
     }
 
     private func applyEndingImage(_ tree: WBTreeView, name: String, asset: String) {

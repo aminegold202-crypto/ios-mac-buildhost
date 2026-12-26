@@ -401,6 +401,9 @@ vertex FOut fs_vertex(uint vid [[vertex_id]]) {
 }
 
 constexpr sampler smp(address::clamp_to_edge, filter::linear, mip_filter::linear);
+// depth textures are sampled nearest (maximum portability; linear filtering of depth32Float is not
+// guaranteed on every Apple GPU family) - G08 combine_frag
+constexpr sampler smpDepth(address::clamp_to_edge, filter::nearest, mip_filter::none);
 
 // 2x2 box downsample: full-res scene -> half-res DOF buffer
 fragment float4 dof_down_frag(FOut in [[stage_in]], texture2d<float> src [[texture(0)]]) {
@@ -439,7 +442,7 @@ fragment float4 combine_frag(FOut in [[stage_in]],
     float3 sharpC = sharpTex.sample(smp, in.uv).rgb;
     float3 c = sharpC;
     if (D.p.y > 0.0001) {
-        float d = depthTex.sample(smp, in.uv).r;
+        float d = depthTex.sample(smpDepth, in.uv).r;
         // reversed-Z-free Metal depth [0,1] -> view-space distance (m) along the camera axis
         float viewZ = (D.p.z * D.p.w) / max(D.p.w - d * (D.p.w - D.p.z), 1e-4);
         // far plane (depth 1) -> viewZ = far -> full blur; near objects (< focus) stay sharp

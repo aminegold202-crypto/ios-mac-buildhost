@@ -130,7 +130,16 @@ final class DialogueRunner {
 final class StageVC: UIViewController {
     static weak var current: StageVC?
     let stage = UIView()
-    private var remoteTouches: [Int: UIView] = [:]
+    /// H10: live remote-touch capture per viewer finger id (target + last stage point + move count).
+    private struct RemoteCapture {
+        let target: UIView
+        var lastStagePoint: CGPoint
+        var moves: Int = 0
+    }
+    private var remoteTouches: [Int: RemoteCapture] = [:]
+    /// Rate-limit keys for `DGTOUCH` bridge telemetry (`moves-<id>`, `orphan-<id>`, `suspended`, ...).
+    private var remoteLogAt: [String: CFTimeInterval] = [:]
+    private var remoteOrphanMoves = 0
     private var current: AnyObject?
     private var battle: BattleView?
     var difficultyChosen = 0
@@ -236,6 +245,9 @@ final class StageVC: UIViewController {
                     self.presentEvent(ev, eventId: "debug:" + ev)
                 case "ending":
                     self.presentEvent("CS_Battle_GameOver", eventId: "debug:ending")
+                case "credits":
+                    // G05/H11: title credits overlay (same path as title Button_Credits -> CreditsController).
+                    self.titleCreditsPressed()
                 case "challenge":
                     // DGUI.cpp:164 DG_SCREEN=Challenge -> D->NewChallenge(); D->Begin(true).
                     self.challengeRun = true
@@ -324,38 +336,106 @@ final class StageVC: UIViewController {
 
     // MARK: live viewer bridge (remote touch + frame snapshot)
 
+    private func dgDescribeView(_ v: UIView) -> String {
+        if let w = v as? WBTreeView { return "WBTreeView(\(w.screenName))" }
+        if let n = v as? WBNodeView { return "WBNodeView(\(n.node.name))" }
+        return String(describing: type(of: v))
+    }
+
+    /// H10: rate-limited bridge log; `rateKey == nil` always logs.
+    private func dgRemoteLog(rateKey: String?, minInterval: CFTimeInterval = 0, _ line: @autoclosure () -> String) {
+        if let key = rateKey, minInterval > 0 {
+            let now = CACurrentMediaTime()
+            if let last = remoteLogAt[key], now - last < minInterval { return }
+            remoteLogAt[key] = now
+        }
+        dgLog("DGTOUCH " + line() + "\n")
+    }
+
+    /// H10: cancel and forget every active remote capture, notifying targets so a remote touch id or
+    /// pressed/drag state cannot stay stuck across suspend or `clearStage`.
+    private func dgDropRemoteTouches(reason: String) {
+        guard !remoteTouches.isEmpty else { return }
+        let active = remoteTouches
+        remoteTouches.removeAll()
+        remoteLogAt.removeAll()
+        for (id, cap) in active.sorted(by: { $0.key < $1.key }) {
+            let point = cap.target.convert(cap.lastStagePoint, from: stage)
+            (cap.target as? DGRemoteTouchable)?.dgRemoteTouchEnded(id: id, point: point, cancelled: true)
+            dgLog("DGTOUCH bridge drop id=\(id) target=\(dgDescribeView(cap.target)) moves=\(cap.moves) reason=\(reason)\n")
+        }
+    }
+
     /// Deliver a pointer event from the live viewer. Coordinates are normalized to the 1920x1080 stage.
+    /// H10: rate-limited `DGTOUCH` logs record hit/target/cancel/drop; behavior is unchanged except a
+    /// stale id (new "began" without a matching end) cancels the old capture instead of blocking.
     func dgRemoteTouch(phase: String, id: Int, nx: Double, ny: Double) {
         // G14: a backgrounded/inactive/interrupted app takes no pointer input (the game is frozen).
-        guard !PlatformLifecycle.shared.suspended else { return }
+        guard !PlatformLifecycle.shared.suspended else {
+            dgRemoteLog(rateKey: "suspended", minInterval: 1.0,
+                        "bridge dropped phase=\(phase) id=\(id) reason=suspended")
+            return
+        }
         let cx = CGFloat(min(1.0, max(0.0, nx))) * 1920.0
         let cy = CGFloat(min(1.0, max(0.0, ny))) * 1080.0
         let sp = CGPoint(x: cx, y: cy)
+        let pt = "at=(\(Int(cx.rounded())),\(Int(cy.rounded())))"
         if phase == "began" || phase == "moved" {
             DGTouchPointer.shared.noteRemoteTouch(stagePoint: sp, in: stage)
         }
         switch phase {
         case "began":
-            if remoteTouches[id] != nil { return }
-            guard let hit = stage.hitTest(sp, with: nil) else { return }
+            if let old = remoteTouches.removeValue(forKey: id) {
+                let oldPoint = old.target.convert(old.lastStagePoint, from: stage)
+                (old.target as? DGRemoteTouchable)?.dgRemoteTouchEnded(id: id, point: oldPoint, cancelled: true)
+                dgLog("DGTOUCH bridge began id=\(id) \(pt) stale target=\(dgDescribeView(old.target)) moves=\(old.moves) -> cancelled\n")
+            }
+            guard let hit = stage.hitTest(sp, with: nil) else {
+                dgLog("DGTOUCH bridge began id=\(id) \(pt) hit=nil dropped\n")
+                return
+            }
             var v: UIView? = hit
             while let cur = v {
                 if let t = cur as? DGRemoteTouchable {
-                    remoteTouches[id] = cur
+                    remoteTouches[id] = RemoteCapture(target: cur, lastStagePoint: sp)
+                    remoteLogAt.removeValue(forKey: "moves-\(id)")
+                    dgLog("DGTOUCH bridge began id=\(id) \(pt) hit=\(dgDescribeView(hit)) target=\(dgDescribeView(cur))\n")
                     t.dgRemoteTouchBegan(id: id, point: cur.convert(sp, from: stage))
                     return
                 }
                 v = cur.superview
             }
+            dgLog("DGTOUCH bridge began id=\(id) \(pt) hit=\(dgDescribeView(hit)) target=none dropped\n")
         case "moved":
-            guard let target = remoteTouches[id], let t = target as? DGRemoteTouchable else { return }
-            t.dgRemoteTouchMoved(id: id, point: target.convert(sp, from: stage))
+            guard var cap = remoteTouches[id], let t = cap.target as? DGRemoteTouchable else {
+                remoteOrphanMoves += 1
+                dgRemoteLog(rateKey: "orphan-\(id)", minInterval: 1.0,
+                            "bridge moved id=\(id) \(pt) orphan total=\(remoteOrphanMoves) (no active began target)")
+                return
+            }
+            cap.lastStagePoint = sp
+            cap.moves += 1
+            remoteTouches[id] = cap
+            t.dgRemoteTouchMoved(id: id, point: cap.target.convert(sp, from: stage))
+            // Drags arrive at pointer/60 Hz: log the first move and then at most once per 0.5 s.
+            let now = CACurrentMediaTime()
+            if let last = remoteLogAt["moves-\(id)"], now - last < 0.5 { return }
+            remoteLogAt["moves-\(id)"] = now
+            dgLog("DGTOUCH bridge moved id=\(id) \(pt) target=\(dgDescribeView(cap.target)) moves=\(cap.moves)\n")
         case "ended", "cancelled":
-            guard let target = remoteTouches[id], let t = target as? DGRemoteTouchable else { return }
-            remoteTouches.removeValue(forKey: id)
-            t.dgRemoteTouchEnded(id: id, point: target.convert(sp, from: stage), cancelled: phase == "cancelled")
+            guard let cap = remoteTouches.removeValue(forKey: id), let t = cap.target as? DGRemoteTouchable else {
+                dgRemoteLog(rateKey: "orphanEnd-\(id)", minInterval: 0.5,
+                            "bridge \(phase) id=\(id) \(pt) orphan (no active began target)")
+                return
+            }
+            remoteLogAt.removeValue(forKey: "moves-\(id)")
+            let local = cap.target.convert(sp, from: stage)
+            let inside = cap.target.bounds.contains(local)
+            dgLog("DGTOUCH bridge \(phase) id=\(id) \(pt) target=\(dgDescribeView(cap.target)) moves=\(cap.moves) inside=\(inside ? 1 : 0)\n")
+            t.dgRemoteTouchEnded(id: id, point: local, cancelled: phase == "cancelled")
         default:
-            break
+            dgRemoteLog(rateKey: "unknown-\(phase)", minInterval: 1.0,
+                        "bridge unknown phase=\(phase) id=\(id) \(pt) dropped")
         }
     }
 
@@ -384,7 +464,7 @@ final class StageVC: UIViewController {
         // G05: endings/credits are stage overlays owned by their directors (not `current`).
         EndingDirector.shared.reset()
         CreditsController.shared.cancelAll()
-        remoteTouches.removeAll()
+        dgDropRemoteTouches(reason: "clearStage")
         titleDialogue?.cancel()
         titleDialogue = nil
         (titleBG as? MovieView)?.pause()
@@ -405,6 +485,10 @@ final class StageVC: UIViewController {
         bootPhase = 0
         runner?.cancel()
         runner = nil
+        // G14: drop deferred screen work and the pause snapshot from the outgoing screen so a
+        // later resume can never unpause a new runner or retain closures from the cleared screen.
+        dgRunnerWasRunning = false
+        dgDeferred.removeAll()
         comicHost = nil
         walkVC = nil
         walkGuide = nil
@@ -847,7 +931,7 @@ final class StageVC: UIViewController {
         walk.onMoved = { [weak guide, weak self] in
             guard let guide = guide else { return }
             self?.walkGuide = nil
-            guide.play("FadeOut", done: { guide.removeFromSuperview() })
+            guide.play("FadeOut", done: { [weak guide] in guide?.removeFromSuperview() })
         }
         var left = false
         walk.onReach = { [weak self, weak walk] in
@@ -891,11 +975,12 @@ final class StageVC: UIViewController {
             text.storyLines = storySplit(evT("EVE_000_020"))
             // CS_EVENT_000_00 line 37: Dialogue EVE_000_020 (Auto) -> Voice_EVE_000_020
             AudioEngine.shared.playVoice("EVE_000_020")
-            text.startTyping(cps: 14) {
-                self.after(1.0) { [weak self, weak walk] in
+            text.startTyping(cps: 14) { [weak self, weak text] in
+                guard let self = self, let text = text else { return }
+                self.after(1.0) { [weak self, weak walk, weak text] in
                     guard let self = self, let walk = walk, self.walkVC === walk else { return }
-                    text.stop()
-                    text.storyLines = []
+                    text?.stop()
+                    text?.storyLines = []
                     self.after(1.0) { [weak self, weak walk] in
                         guard let self = self, let walk = walk, self.walkVC === walk else { return }
                         walk.enabled = true
@@ -1523,8 +1608,15 @@ final class StageVC: UIViewController {
         if !scene.run(script: script, eventId: eventId ?? script, args: args, flags: flags) {
             dgLog("StageVC: event script missing \(script)\n")
             // `ScriptRuntime.start` already fired the finish callbacks; keep the debug stage tidy.
+            // If those callbacks did not replace/cancel this scene, remove it instead of leaving a
+            // finished EventScene mounted on the stage with no owner.
+            let stillMounted = scene.superview != nil
             if eventScene === scene { eventScene = nil }
             if current === scene { current = preserveStage ? battle : nil }
+            if stillMounted {
+                scene.onEventFinished = nil
+                scene.cancel()
+            }
         }
     }
 
@@ -1567,7 +1659,7 @@ extension StageVC: DGPlatformSuspendable {
     /// App inactive / background / audio interruption: drop remote touch captures and freeze the
     /// current dialogue auto-advance (snapshot whether it was already paused by a dialog).
     func dgPlatformSuspend() {
-        remoteTouches.removeAll()
+        dgDropRemoteTouches(reason: "suspend")
         DGTouchPointer.shared.clear()
         if let r = runner, !r.paused, !r.finished, !r.cancelled {
             dgRunnerWasRunning = true

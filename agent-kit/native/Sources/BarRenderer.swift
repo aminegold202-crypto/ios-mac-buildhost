@@ -1301,10 +1301,10 @@ final class BarRenderer {
         let fxOn = state.specialEffects
         // DGScript.cpp:565-578: Mm = 6.912 / (tan(F/2) / Asp), D10 = 10 * Focal,
         // CocRadius = Mm*Mm / Fstop / (max(D10, Mm+1) - Mm) * .036169 / Asp * 1.5 * DofK (Focal/D10/Mm in cm).
-        let fovRad = fovX * Float.pi / 180
+        // NOTE: `fovX` (line 1082) is already in radians - do not convert again.
         let focalM = max(state.focusDistance, 0.01)
         let focalCm = focalM * 100
-        let mmCam = 6.912 / max(tan(fovRad * 0.5) / aspect, 1e-4)
+        let mmCam = 6.912 / max(tan(fovX * 0.5) / aspect, 1e-4)
         let d10 = focalCm * 10
         let cocRad = mmCam * mmCam / max(dofFstop, 0.1) / max(max(d10, mmCam + 1) - mmCam, 1e-3) * 0.036169 / aspect * 1.5 * dofAmount
         let cocGain = min(max(d10 / max(d10 - mmCam * 0.01, 1e-3), 0.5), 4.0)

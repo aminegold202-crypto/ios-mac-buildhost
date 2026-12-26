@@ -1089,6 +1089,10 @@ final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
     private var pressCandidate: WBNodeView? = nil
     private var sliderDrag: WBNodeView? = nil
     private var remoteTouchId: Int? = nil
+    /// H10 remote touch diagnostics (rate-limiting state; cleared per gesture).
+    private var remoteMoveLogAt: CFTimeInterval = 0
+    private var remoteMoveLogCount = 0
+    private var remoteMismatchLogAt: CFTimeInterval = 0
     var onSliderChange: ((WBNodeView, CGFloat) -> Void)? = nil
     var onBackgroundTap: (() -> Void)? = nil
     /// UDGHelpPage / WB_TutorialDialog are top-level UDGUI::Stack screens: while one is open it is the only
@@ -1462,24 +1466,38 @@ final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
         cancelTouch()
     }
 
-    private func beginTouch(at pt: CGPoint) {
+    private func beginTouch(at pt: CGPoint, remoteId: Int? = nil) {
+        let rtag = remoteId.map { "id=\($0) at=\(dgTouchPoint(pt))" }
         if let sl = sliderHit(at: pt) {
             pressCandidate = nil
             sliderDrag = sl
+            if let rtag = rtag { dgPointerLog("\(rtag) hit slider=\(dgNodeName(sl))") }
             onSliderChange?(sl, sliderFraction(sl, pt))
             return
         }
         if let b = buttonHit(at: pt) {
-            if b.node.props["_disabled"] != nil { return }
+            if b.node.props["_disabled"] != nil {
+                if let rtag = rtag { dgPointerLog("\(rtag) hit button=\(dgNodeName(b)) disabled ignored") }
+                return
+            }
             if focusedButton !== b {
+                let prev = focusedButton.map { dgNodeName($0) } ?? "none"
                 focus(b)
-                if b.needsFocusFirst { pressCandidate = nil; return }
+                if b.needsFocusFirst {
+                    pressCandidate = nil
+                    if let rtag = rtag { dgPointerLog("\(rtag) hit button=\(dgNodeName(b)) focusOnly needsFocusFirst=1 prev=\(prev)") }
+                    return
+                }
+                if let rtag = rtag { dgPointerLog("\(rtag) hit button=\(dgNodeName(b)) focus prev=\(prev) then arm needsFocusFirst=0") }
+            } else if let rtag = rtag {
+                dgPointerLog("\(rtag) hit button=\(dgNodeName(b)) alreadyFocused arm needsFocusFirst=\(b.needsFocusFirst ? 1 : 0)")
             }
             pressCandidate = b
             b.navPressed = true
             b.setNeedsDisplay()
         } else {
             pressCandidate = nil
+            if let rtag = rtag { dgPointerLog("\(rtag) hit=none background modalScope=\(modalScope != nil ? 1 : 0)") }
             if modalScope == nil { onBackgroundTap?() }
         }
     }
@@ -1493,9 +1511,11 @@ final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
         let inside = pc.bounds.contains(local)
         if pc.navPressed != inside { pc.navPressed = inside; pc.setNeedsDisplay() }
     }
-    private func endTouch(at pt: CGPoint) {
+    private func endTouch(at pt: CGPoint, remoteId: Int? = nil) {
+        let rtag = remoteId.map { "id=\($0) at=\(dgTouchPoint(pt))" }
         if let sl = sliderDrag {
             sliderDrag = nil
+            if let rtag = rtag { dgPointerLog("\(rtag) sliderEnd=\(dgNodeName(sl))") }
             onSliderChange?(sl, sliderFraction(sl, pt))
             return
         }
@@ -1503,15 +1523,26 @@ final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
             pc.navPressed = false
             pc.setNeedsDisplay()
             let local = pc.convert(pt, from: self)
-            if pc.bounds.contains(local), isInteractive(pc) {
+            let inBounds = pc.bounds.contains(local)
+            let interactive = isInteractive(pc)
+            if inBounds, interactive {
                 let hit = buttonHit(at: pt)
                 if (hit === pc) || hit == nil {
                     // DGScreen.cpp:62/324 UDGButton press sound (SoundClick override, default ClickButton)
                     AudioEngine.shared.playSE(pc.soundClick ?? "ClickButton", ui: true)
+                    if let rtag = rtag {
+                        dgPointerLog("\(rtag) press button=\(dgNodeName(pc)) click=\(pc.soundClick ?? "ClickButton") hit=\(hit.map { dgNodeName($0) } ?? "nil")")
+                    }
                     if let hit = hit, hit === pc { pc.onPress?() }
                     else if hit == nil { pc.onPress?() }
+                } else if let rtag = rtag {
+                    dgPointerLog("\(rtag) release button=\(dgNodeName(pc)) cancelled hit=\(hit.map { dgNodeName($0) } ?? "nil")")
                 }
+            } else if let rtag = rtag {
+                dgPointerLog("\(rtag) release button=\(dgNodeName(pc)) dropped inBounds=\(inBounds ? 1 : 0) interactive=\(interactive ? 1 : 0)")
             }
+        } else if let rtag = rtag {
+            dgPointerLog("\(rtag) end no pressCandidate/slider")
         }
         pressCandidate = nil
     }
@@ -1523,19 +1554,84 @@ final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
 
     // MARK: remote touch (live viewer)
 
+    private func dgNodeName(_ b: WBNodeView) -> String {
+        let n = b.node.name
+        var name = n.isEmpty ? b.node.cls : n
+        // Expanded components keep the instance name on the component root and the blueprint
+        // child name below it (e.g. NavButtonRight -> "NavButton"); include the owner so H10 logs
+        // distinguish the left/right hand buttons and the HUD's OpenButton.
+        if b.node.compClass == nil, let p = b.nodeParent, p.node.compClass != nil,
+           !p.node.name.isEmpty, p.node.name != name {
+            name = "\(p.node.name)/\(name)"
+        }
+        return name
+    }
+    private func dgTouchPoint(_ p: CGPoint) -> String {
+        "(\(Int(p.x.rounded())),\(Int(p.y.rounded())))"
+    }
+    private func dgPointerLog(_ msg: @autoclosure () -> String) {
+        dgLog("WBTOUCH \(screenName) \(msg())\n")
+    }
+
     func dgRemoteTouchBegan(id: Int, point: CGPoint) {
-        guard remoteTouchId == nil else { return }
+        if let active = remoteTouchId {
+            guard active == id else {
+                let now = CACurrentMediaTime()
+                if now - remoteMismatchLogAt >= 1.0 {
+                    remoteMismatchLogAt = now
+                    dgPointerLog("began id=\(id) ignored active=\(active) at=\(dgTouchPoint(point))")
+                }
+                return
+            }
+            // H10: if a previous end was lost, the same finger id must not block this tree forever.
+            dgPointerLog("began id=\(id) stale active=\(active) -> cancel")
+            cancelTouch()
+            remoteTouchId = nil
+        }
         remoteTouchId = id
-        beginTouch(at: point)
+        remoteMoveLogAt = 0
+        remoteMoveLogCount = 0
+        beginTouch(at: point, remoteId: id)
     }
     func dgRemoteTouchMoved(id: Int, point: CGPoint) {
-        guard remoteTouchId == id else { return }
+        guard remoteTouchId == id else {
+            let now = CACurrentMediaTime()
+            if now - remoteMismatchLogAt >= 1.0 {
+                remoteMismatchLogAt = now
+                dgPointerLog("moved id=\(id) ignored active=\(remoteTouchId.map { "\($0)" } ?? "nil") at=\(dgTouchPoint(point))")
+            }
+            return
+        }
+        let now = CACurrentMediaTime()
+        remoteMoveLogCount += 1
+        if remoteMoveLogAt == 0 || now - remoteMoveLogAt >= 0.5 {
+            remoteMoveLogAt = now
+            let what: String
+            if let sl = sliderDrag { what = "slider=\(dgNodeName(sl))" }
+            else if let pc = pressCandidate { what = "button=\(dgNodeName(pc)) navPressed=\(pc.navPressed ? 1 : 0)" }
+            else { what = "none(no press/slider)" }
+            dgPointerLog("moved id=\(id) at=\(dgTouchPoint(point)) \(what) total=\(remoteMoveLogCount)")
+        }
         moveTouch(at: point)
     }
     func dgRemoteTouchEnded(id: Int, point: CGPoint, cancelled: Bool) {
-        guard remoteTouchId == id else { return }
+        guard remoteTouchId == id else {
+            let now = CACurrentMediaTime()
+            if now - remoteMismatchLogAt >= 1.0 {
+                remoteMismatchLogAt = now
+                dgPointerLog("\(cancelled ? "cancelled" : "ended") id=\(id) ignored active=\(remoteTouchId.map { "\($0)" } ?? "nil") at=\(dgTouchPoint(point))")
+            }
+            return
+        }
         remoteTouchId = nil
-        if cancelled { cancelTouch() } else { endTouch(at: point) }
+        if cancelled {
+            if sliderDrag != nil || pressCandidate != nil {
+                dgPointerLog("cancelled id=\(id) at=\(dgTouchPoint(point)) released=1")
+            }
+            cancelTouch()
+        } else {
+            endTouch(at: point, remoteId: id)
+        }
     }
 
     // MARK: dynamic component helpers

@@ -518,9 +518,11 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
     /// DGScript.cpp:964 PlayStaffRoll: real staff roll data/layout via G05 CreditsController.
     private func showStaffRoll(_ cmd: ScriptCmd, done: @escaping () -> Void) {
         staffRollDone = done
-        let asset = cmd.s(0, "Roll")
-        let fade = CGFloat(cmd.f(1, "FadeSeconds", 0.5))
-        let wait = cmd.b(2, "Wait", true)
+        // DGScript.cpp:964-966: Data = O->S(0, "Data"); FadeSeconds = O->F(-1, "FadeSeconds", .5f);
+        // Wait = O->B(-1, "Wait", true) (named-only for FadeSeconds / Wait).
+        let asset = cmd.s(0, "Data")
+        let fade = CGFloat(cmd.f(-1, "FadeSeconds", 0.5))
+        let wait = cmd.b(-1, "Wait", true)
         let ok = CreditsController.shared.presentStaffRoll(on: self, asset: asset, fadeSeconds: fade, wait: wait, autoMode: autoPlay) { [weak self] in
             guard let self = self else { return }
             self.staffRollDone = nil
@@ -761,13 +763,11 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
         // ---- endings and retry (DGScript.cpp:769-770, 916-934) ----
         case "AchieveEnding":
             let n = cmd.i(0, "ID", 1)
-            G.endings |= 1 << n
-            G.endings_run |= 1 << n
-            if !dgProgress.endings.contains(n) { dgProgress.endings.append(n) }
-            if n >= 10 { dgProgress.challengeUnlocked = true }
             if !endingAchieved.contains(n) { endingAchieved.append(n) }
+            // DGScript.cpp:769: bits + Progress->Endings.AddUnique + challenge unlock + Sync + U->Save()
+            // (progress save only; SaveRun is not part of AchieveEnding, so no run snapshot/toast here).
+            progressionAchieveEnding(n)
             dgLog("EventScene: AchieveEnding \(n) endings=\(G.endings) run=\(G.endings_run)\n")
-            save_run()
             done(); return true
         case "ShowEnding":
             showEnding(cmd, done: done)

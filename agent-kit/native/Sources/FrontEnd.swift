@@ -339,6 +339,7 @@ final class DifficultyController {
     var sel = 0
     var closed = false
     var helpReturnFocus: WBNodeView?
+    private var helpCtl: TutorialDialogController?
 
     init(vc: StageVC, tree: WBTreeView, sel: Int) {
         self.vc = vc
@@ -440,9 +441,11 @@ final class DifficultyController {
         tree.setOpacity(scope, 0)
         let ctl = TutorialDialogController(tree: tree, scope: scope) { [weak self] in
             guard let self = self, !self.closed else { return }
+            self.helpCtl = nil
             self.tree.focus(self.helpReturnFocus, quiet: true)
             self.helpReturnFocus = nil
         }
+        helpCtl = ctl
         if let ok = tree.button(in: scope, named: "OkButton") {
             ok.onPress = { [weak ctl] in ctl?.pressOk() }
         }
@@ -452,9 +455,18 @@ final class DifficultyController {
         dgLog("FE: Tutorial \(helpPrefix) opened\n")
     }
 
+    /// Back / Escape while top of stack: UDGTutorial::OnBack (fade out) when a tutorial is open
+    /// (DGMenus.cpp:224), else UDGDifficulty::OnBack (CancelSelected + Close, DGMenus.cpp:476).
+    func backPressed() {
+        guard !closed else { return }
+        if let h = helpCtl { h.pressOk(); return }
+        noPressed()
+    }
+
     func close(restoreFocus: Bool) {
         guard !closed else { return }
         closed = true
+        helpCtl = nil
         if tree.modalScope != nil { tree.modalScope = nil }
         tree.removeFromSuperview()
         if let vc = vc {
@@ -893,7 +905,7 @@ extension StageVC {
         }
         challengeChoice = panel
         guard let box = tree.find(panel, "ChoicePanel") else { return }
-        let turn = String(format: uiT("SYS_05BTN_TURN_010"), wins + 1)
+        let turn = TextDB.shared.format(uiT("SYS_05BTN_TURN_010"), ["\(wins + 1)"])
         let labels = [uiT("SYS_05BTN_TTL_010") + " " + turn, uiT("SYS_05BTN_TTL_000")]
         for (i, label) in labels.enumerated() {
             guard let node = WBStore.shared.component("WB_ChoiseSimpleButton", overrides: ["ComponentText": label]) else { continue }
@@ -1174,6 +1186,7 @@ extension StageVC {
         tree.onClick("Card_Hard") { [weak ctl] in ctl?.cardPressed(1) }
         tree.onClick("YesButton") { [weak ctl] in ctl?.yesPressed() }
         tree.onClick("NoButton") { [weak ctl] in ctl?.noPressed() }
+        tree.onBackSwipe = { [weak ctl] in ctl?.backPressed() }
         // HelpButton inside WB_Coin -> Tutorial(HELP_030); inside WB_GameOver_Gauge -> Tutorial(HELP_060)
         if let coin = tree.find("WB_Coin") {
             tree.button(in: coin, named: "HelpButton")?.onPress = { [weak ctl] in ctl?.helpPressed("HELP_030") }

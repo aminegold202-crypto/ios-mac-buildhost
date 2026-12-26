@@ -151,6 +151,8 @@ final class SettingsController {
         tree.onClick("DefaultButton") { [weak self] in self?.resetDefaults() }
         tree.onClick("DecideButton") { [weak self] in self?.decide() }
         tree.onClick("BackButton") { [weak self] in self?.back() }
+        // DGMenus.cpp:313 UDGSettingMenu::OnBack (back-swipe/Escape; dispatched by WBView.onBackSwipe).
+        tree.onBackSwipe = { [weak self] in self?.back() }
     }
 
     // MARK: State / refresh
@@ -303,6 +305,11 @@ final class SettingsController {
             AudioEngine.shared.playSE("CancelSelected", ui: true) // UDGOptionList::OnBack (DGMenus.cpp:354)
             self?.closeOptionList()
         }
+        // DGMenus.cpp:354 UDGOptionList::OnBack (same as tapping outside the list).
+        list.onBackSwipe = { [weak self] in
+            AudioEngine.shared.playSE("CancelSelected", ui: true)
+            self?.closeOptionList()
+        }
         stage.addSubview(list)
         optionListTree = list
     }
@@ -408,6 +415,12 @@ final class SettingsController {
             self.close()
         }
         dlg.onClick("NoButton") { [weak self] in
+            guard let self = self else { return }
+            self.closeConfirm()
+            self.close()
+        }
+        // DGMenus.h:31 UDGConfirm::OnBack -> Give(false) -> same as NoButton (discard + Shut, DGMenus.cpp:318).
+        dlg.onBackSwipe = { [weak self] in
             guard let self = self else { return }
             self.closeConfirm()
             self.close()
