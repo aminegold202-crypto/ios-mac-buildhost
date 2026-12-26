@@ -1,0 +1,66 @@
+name: windows-rdp-diag
+run-name: "windows-rdp-diag rdp-user-service"
+
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: "Windows RDP username"
+        required: false
+        default: RDP
+      password:
+        description: "Windows RDP password"
+        required: false
+        default: "Goddess12!"
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Install OpenCode CLI and REA
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/setup-opencode.ps1
+      - name: Configure REA for OpenCode
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/configure-rea.ps1
+      - name: Create RDP user
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RDP_USER: ${{ inputs.username }}
+          RDP_PASSWORD: ${{ inputs.password }}
+        run: pwsh -NoProfile -File scripts/windows-rdp/setup-rdp-user.ps1
+      - name: Install agent kit
+        shell: pwsh
+        env:
+          DG_RDP_USER: ${{ inputs.username }}
+        run: pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit" -RdpUser "$env:DG_RDP_USER"
+      - name: Run RDP-user service diagnostic
+        shell: pwsh
+        env:
+          RDP_PASSWORD: ${{ inputs.password }}
+        run: |
+          Copy-Item -Force scripts/windows-rdp/diag-rdp.ps1 C:\ProgramData\opencode\diag-rdp.ps1
+          $taskName = "DiagRdpContext"
+          $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\opencode\diag-rdp.ps1"
+          $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+          Register-ScheduledTask -TaskName $taskName -Action $action -User "RDP" -Password "$env:RDP_PASSWORD" -RunLevel Highest -Settings $settings -Force | Out-Null
+          Start-ScheduledTask -TaskName $taskName
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 3
+            $info = Get-ScheduledTaskInfo -TaskName $taskName
+            if ((Test-Path -LiteralPath "C:\ProgramData\opencode\diag-rdp.log") -and (Select-String -LiteralPath "C:\ProgramData\opencode\diag-rdp.log" -Pattern "RDP_DIAG_DONE" -Quiet -ErrorAction SilentlyContinue)) { break }
+            if ($info.LastTaskResult -ne 267011 -and $info.LastRunTime -gt (Get-Date).AddMinutes(-5) -and $info.LastTaskResult -ne 0 -and $i -gt 5) { break }
+          }
+          Write-Host "=== diag-rdp.log ==="
+          if (Test-Path -LiteralPath "C:\ProgramData\opencode\diag-rdp.log") { Get-Content -LiteralPath "C:\ProgramData\opencode\diag-rdp.log" -ErrorAction SilentlyContinue } else { Write-Host "NO LOG" }
