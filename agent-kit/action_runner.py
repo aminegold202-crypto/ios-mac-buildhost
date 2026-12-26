@@ -322,9 +322,11 @@ def cmd_run(args):
 
     log_path = work / "agent.log"
     db_path = os.path.expanduser("~/.local/share/opencode/opencode.db")
-    initial_sid = latest_sid(db_path, str(work), title) if resumed else ""
+    fresh = os.environ.get("DG_FRESH_SESSION", "") == "1"
+    initial_sid = latest_sid(db_path, str(work), title) if (resumed and not fresh) else ""
     if resumed:
-        log(f"RESUME mode: restored checkpoint, previous session={initial_sid or 'none'}")
+        log(f"RESUME mode: restored checkpoint, previous session={initial_sid or 'none'}"
+            + (" (fresh session forced by dispatch)" if fresh else ""))
     status = "ERROR"
     last_model = models[0]
     attempts = 0
@@ -373,7 +375,7 @@ def cmd_run(args):
                         prompt = resume_msg
                     elif resumed:
                         sid = ""
-                        prompt = resume_msg
+                        prompt = request if fresh else resume_msg
                     else:
                         sid = ""
                         prompt = request

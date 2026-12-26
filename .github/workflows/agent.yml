@@ -18,6 +18,11 @@ on:
         required: false
         default: "deepseek-v4.1-flash-free#high"
         type: string
+      fresh:
+        description: "Set to 1 to force a fresh OpenCode session on a restored workspace (new wave)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -143,6 +148,7 @@ jobs:
           DG_RUN_NUMBER: ${{ github.run_number }}
           DG_CHECKPOINT_INTERVAL: "120"
           DG_RESUMED: ${{ steps.prep.outputs.restored }}
+          DG_FRESH_SESSION: ${{ inputs.fresh }}
         run: |
           set -euo pipefail
           MODEL="${INPUT_MODEL:-deepseek-v4.1-flash-free#high}"
