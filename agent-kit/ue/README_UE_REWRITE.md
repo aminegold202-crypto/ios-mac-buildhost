@@ -7,7 +7,7 @@ Reflux rewrite (`DrunkenGoddessUE`, module `DrunkenGoddessUE`, bundle
 ## What this wave is
 
 The native iPhone port (`C:\agent-kit\Sources\*.swift`, 49 files, 27,755 lines) is the
-current working implementation. Your task (`C:\agent-kit\TASK.md`, unit `UE01`–`UE20`)
+current working implementation. Your task (`C:\agent-kit\TASK.md`, unit `UE01`–`UE25`)
 rewrites an assigned slice of that Swift source into **Unreal Engine 5.8 C++** for iOS
 and verifies every constant, formula, table, identifier, string and layout against the
 **original game** data and evidence, so mistakes do not enter the UE code.
