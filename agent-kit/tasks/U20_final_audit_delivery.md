@@ -44,3 +44,19 @@ release notes), list what is accepted vs pending/disclosed, check the source/rep
 and prepare the final delivery summary skeleton. Do **not** edit task-progress files, memory on
 phone, or run `set-progress.sh`; the main agent owns the final U20 audit, ledger/status updates,
 `set-progress.sh done`, and final IPA delivery check.
+
+---
+
+## Combined full-source verification run (2026-12-26 — user instruction: verify ALL updated source at once, not per-unit sim runs)
+
+This Mac run is the single combined verification run for current `main` (includes U14 visibility fix, U17 remote-touch conformances, F01 FamRule modal/help, F03 MatchWorld VFX gating, F04 MatchCards/MatchFlowUI fixes, F06 pickGlass cancel guard). Do NOT split into per-unit simulator runs.
+
+1. Record the checked-out `main` commit SHA and confirm the workspace `Sources/` include all merged fixes (`grep` for `pickCanCancel`, `modalScope`, `famCloseOverlaysNow`, `fxOn`, `DGRemoteTouchable`, and `GameMenuOpenButton` visible on DrawCards + LoadingPause).
+2. Static/compile: `xcrun swiftc -parse Sources/*.swift` rc=0; `sh build.sh simulator` rc=0. Record logs.
+3. One simulator install/run covering all updated features with real `/touch` + logs + screenshots in `shots/`:
+   - **U14 menu**: cards phase (`DG_SCREEN=match DG_MATCHPHASE=cards DG_DEAL=0,1,2,3 DG_NOGUIDE=1`) -> tap MENU -> `Match: GameMenu open ... cards=4` -> screenshot WB_GameMenu; Settings -> screenshot WB_Setting; Back -> closes and returns to same card state; Title confirm Yes/No; Quit confirm; also LoadingPause/View Hand (`DG_MATCHPHASE=famRule DG_DEAL=0,1,2 DG_FAM=viewhand DG_FAM_DELAY=2.0 DG_NOGUIDE=1`) MENU visible + opens.
+   - **U17 match E2E**: post-fix remote `/touch` cards hand run (select/use cards, all 10 trick cards in a card-covering run or as many as feasible), bottle tray/draw/glass pick/drink, FamRule suggestion + View Hand + change/accept, round-end/growth/result and win/lose/game-over where reachable, pause freeze (`menuPaused`/pause logs).
+   - **F01/F04/F06 merged runtime checks**: FamRule help modal visible (FamTrickHelp / UDGHelpPage), MatchCards/MatchFlowUI fixes, `pickGlass` cancel=false ignores outside tap while cancel=true cancels.
+   - **F03**: note whether SpecialEffect on/off gating is observable without the parked U16 settings UI (static/source trace acceptable if settings screen not exercised; label honestly).
+4. Build/package candidate IPA in workspace: `sh build.sh device` rc=0; `sh package.sh DrunkenGoddess.ipa` (or workspace script); validate zip/bundle/version/arm64/ad-hoc with available tools (`context/validate_ipa.sh` if usable here); record size + sha256. Note this is a workspace candidate for the main agent to install as canonical IPA (phone paths unavailable here).
+5. Write `U20_FINAL_AUDIT.md` incrementally (update early/often) with verified/partial/unknown status, exact commands/log lines, screenshots list, disclosures, and final delivery summary. Do NOT edit task-progress files/memory and do NOT push or create repos. Finish with a concise summary.

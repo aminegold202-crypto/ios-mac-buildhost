@@ -2313,7 +2313,8 @@ final class BattleView: UIView {
                 hc.onPick = { [weak self] i in self?.cardPicked(i) }
                 hc.present(cards: oldList, autoFocus: false, hideRight: true)
                 h.setVis(hc.scope, "StatusCheckButton", 1)
-                h.setVis(hc.scope, "GameMenuOpenButton", 1)
+                // U14 (1.0.1): MENU stays usable while the Drunken Deception hand screen is open.
+                h.setVis(hc.scope, "GameMenuOpenButton", 3)
             }
             let added = max(0, G.hand_n - was)
             if added > 0 && !bKiss {
@@ -2877,7 +2878,8 @@ final class BattleView: UIView {
         hc.present(cards: MatchCardVM.hand(all: true), autoFocus: true, hideRight: true)
         if let s = hc.scope {
             h.setVis(s, "StatusCheckButton", 1)
-            h.setVis(s, "GameMenuOpenButton", 1)
+            // U14 (1.0.1): MENU stays usable on the View Hand card screen during Femme's Deception.
+            h.setVis(s, "GameMenuOpenButton", 3)
         }
         hc.onPickGlass = { [weak self] in self?.loadingPauseClose() }
         hc.onBack = { [weak self] in self?.gameMenuOpen() }
