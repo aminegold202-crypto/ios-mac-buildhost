@@ -20,6 +20,9 @@ final class SettingsController {
     var tab = 0
     var optionListTree: WBTreeView? = nil
     var confirmTree: WBTreeView? = nil
+    /// G11: UDGTitle::Button_Setting -> Open("WB_Setting") / Close: the title refreshes its language logo + texts when the setting screen closes.
+    var onClose: (() -> Void)? = nil
+    private var didClose = false
 
     private var langRows: [WBNodeView] = []
     private var sliderItems: [ObjectIdentifier: DGSet] = [:]
@@ -412,6 +415,8 @@ final class SettingsController {
         AudioEngine.shared.playSE("Opendialog", ui: true) // DGMenus.cpp:208 UDGConfirm::Ready
         stage.addSubview(dlg)
         confirmTree = dlg
+        // WB_Setting_Confirm anim FadeIn (G11).
+        if dlg.animDef("FadeIn", scope: nil) != nil { dlg.play("FadeIn") }
     }
 
     func closeConfirm() {
@@ -420,14 +425,18 @@ final class SettingsController {
     }
 
     func close() {
+        if didClose { return }
+        didClose = true
         // DGMenus.cpp:316 UDGSettingMenu::OnBack Shut(): CancelSelected on every close (clean / confirm Yes / No)
         AudioEngine.shared.playSE("CancelSelected", ui: true)
         closeOptionList()
         closeConfirm()
         tree.removeFromSuperview()
-        if stageVC?.settings === self {
+        let wasOwner = stageVC?.settings === self
+        if wasOwner {
             stageVC?.settings = nil
         }
+        if wasOwner { onClose?() }
     }
 
     // MARK: Debug UI self-test (DG_SCREEN=settings DG_STEP=6)
