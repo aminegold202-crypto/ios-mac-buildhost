@@ -2,7 +2,7 @@ param([switch]$FunctionsOnly)
 
 # Drunken Goddess 5-agent Windows RDP watchdog (no-VPN workflow, 2026-12-25).
 # - Ensures the runner has a task and an OpenCode session (prompt: "complete").
-# - Periodically saves a checkpoint of C:\agent-kit + OpenCode DB to release "agent-state".
+# - Periodically saves a checkpoint of the agent workspace + OpenCode DB to release "agent-state".
 # - On free-limit: sends "complete" to the session first, saves a final checkpoint,
 #   dispatches a replacement run for the same agent number, then lets the RDP shut down.
 # - On task completion: saves checkpoint and immediately assigns the next queued task.
@@ -23,8 +23,8 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-ue13-high-g30"
-$script:UeWaveId = "ue13-high-2026-12-26-g30"
+$script:WatchdogVersion = "2026-12-26-ue13-high-g31"
+$script:UeWaveId = "ue13-high-2026-12-26-g31"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -183,7 +183,7 @@ function Write-JsonFile {
 function Get-WatchdogConfig {
   $cfg = Read-JsonFile -Path $script:ConfigPath
   if (-not $cfg) { throw "Runner config missing: $($script:ConfigPath)" }
-  foreach ($k in @("agent", "agentName", "repo", "runId", "runNumber", "token", "pythonExe", "checkpointScript", "checkpointStateDir", "opencodeDb", "downloadsDir")) {
+  foreach ($k in @("agent", "agentName", "repo", "runId", "runNumber", "token", "pythonExe", "checkpointScript", "checkpointStateDir", "opencodeDb", "downloadsDir", "workDir")) {
     if (-not $cfg.ContainsKey($k) -or -not $cfg[$k]) { throw "Runner config missing key: $k" }
   }
   return $cfg
@@ -610,7 +610,7 @@ function Initialize-AgentSession {
     [void](Update-TaskMarkdown -Task $task)
     try { Remove-Item -LiteralPath $script:SessionPath -Force -ErrorAction SilentlyContinue } catch {}
     $forceFreshSession = $true
-    $promptText = "New task assigned: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in C:\agent-kit, and write the required report $($task.report)."
+    $promptText = "New task assigned: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in $($script:WorkDir), and write the required report $($task.report)."
     Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #high session; followup_queue=$($followups -join ',')."
   } else {
     $task = Get-CurrentTask
@@ -661,7 +661,7 @@ function Initialize-AgentSession {
   $sendTaskPrompt = ($waveSwitch -or $createdFresh)
   $outgoingPrompt = $promptText
   if ($createdFresh -and -not $waveSwitch) {
-    $outgoingPrompt = "Task: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in C:\agent-kit, and write the required report $($task.report)."
+    $outgoingPrompt = "Task: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in $($script:WorkDir), and write the required report $($task.report)."
   }
   try {
     $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text $outgoingPrompt
@@ -931,6 +931,14 @@ if ($FunctionsOnly) { return }
 $script:Cfg = Get-WatchdogConfig
 $script:AgentNumber = [int]$script:Cfg.agent
 $script:AgentName = "agent-$($script:AgentNumber)"
+if ($script:Cfg.workDir) {
+  $script:WorkDir = [string]$script:Cfg.workDir
+  $script:AgentDir = Join-Path $script:WorkDir ".agent"
+  $script:StatePath = Join-Path $script:AgentDir "watchdog-state.json"
+  $script:CurrentTaskPath = Join-Path $script:AgentDir "current-task.json"
+  $script:QueuePath = Join-Path $script:AgentDir "queue.json"
+  $script:SessionPath = Join-Path $script:AgentDir "session.json"
+}
 $script:CurrentSessionId = ""
 $script:MissingReportLogged = @{}
 $script:StopWatchdog = $false
@@ -953,7 +961,7 @@ $state = Load-WatchdogState
 $pubIp = ""
 try { $pubIp = [string](Invoke-RestMethod -Uri "https://api.ipify.org?format=json" -TimeoutSec 8).ip } catch {}
 Write-Log "Runner public IP: $pubIp"
-Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#high, run=$($script:Cfg.runId))."
+Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#high, run=$($script:Cfg.runId), workDir=$($script:WorkDir))."
 
 function Start-OpenCodeServiceTask {
   try {

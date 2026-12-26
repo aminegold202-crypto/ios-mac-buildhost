@@ -2,14 +2,15 @@ param(
   [string]$KitDir = "",
   [string]$Repo = "aminegold202-crypto/ios-mac-buildhost",
   [string]$Ref = "main",
-  [string]$RdpUser = "RDP"
+  [string]$RdpUser = "RDP",
+  [string]$WorkDir = "C:\agent-kit"
 )
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 
-$kitDest = "C:\agent-kit"
+$kitDest = $WorkDir
 $programDataDir = "C:\ProgramData\opencode"
 $toolsDir = "C:\runner-tools"
 $loginScriptPath = Join-Path $toolsDir "rdp-agent-login.ps1"
@@ -160,8 +161,27 @@ if (-not (Test-Path -LiteralPath $kitDest)) {
   # robocopy mirror avoids failing when the kit directory is in use (e.g. OpenCode cwd).
   Copy-TreeMirror -Source $sourceKit -Destination $kitDest
 }
+Write-Host "Workspace directory: $kitDest"
 
-# Stage the source snapshot at the workspace root (C:\agent-kit\Sources + Resources/text|wb|data)
+# Keep the historical C:\agent-kit path working for docs/tasks that mention it,
+# while OpenCode sessions run in the per-agent WorkDir (unique project ID).
+$kitAlias = "C:\agent-kit"
+if ($kitDest -ne $kitAlias) {
+  try {
+    $existingAlias = Get-Item -LiteralPath $kitAlias -Force -ErrorAction SilentlyContinue
+    if ($existingAlias -and (($existingAlias.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+      cmd.exe /c rmdir "$kitAlias" | Out-Null
+    }
+  } catch {}
+  if (-not (Test-Path -LiteralPath $kitAlias)) {
+    New-Item -ItemType Junction -Path $kitAlias -Target $kitDest -ErrorAction Stop | Out-Null
+    Write-Host "Workspace alias: $kitAlias -> $kitDest"
+  } else {
+    Write-Host "WARNING: $kitAlias already exists and is not a junction; leaving it unchanged"
+  }
+}
+
+# Stage the source snapshot at the workspace root ($kitDest\Sources + Resources/text|wb|data)
 # so agents can work with the same relative paths as the Mac full workspace.
 $nativeDir = Join-Path $kitDest "native"
 if (Test-Path -LiteralPath $nativeDir) {

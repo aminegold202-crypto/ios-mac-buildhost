@@ -118,7 +118,13 @@ jobs:
         shell: pwsh
         env:
           DG_REPO: ${{ github.repository }}
-        run: pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit" -RdpUser "$env:DG_RDP_USER"
+          AGENT_NUMBER: ${{ inputs.agent }}
+        run: |
+          $agentRaw = "$env:AGENT_NUMBER".Trim()
+          if (-not $agentRaw) { $agentRaw = "1" }
+          $workDir = "C:\dg-w31-a$agentRaw"
+          Write-Host "Per-agent workspace (unique OpenCode project ID): $workDir"
+          pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit" -RdpUser "$env:DG_RDP_USER" -WorkDir "$workDir"
 
       - name: Baseline and restore agent checkpoint
         shell: pwsh
@@ -132,7 +138,7 @@ jobs:
           $agentRaw = "$env:AGENT_NUMBER".Trim()
           if (-not $agentRaw) { $agentRaw = "1" }
           $agent = "agent-$agentRaw"
-          $work = "C:\agent-kit"
+          $work = "C:\dg-w31-a$agentRaw"
           New-Item -ItemType Directory -Force -Path "C:\ProgramData\opencode\checkpoint", (Split-Path -Parent $env:DG_OPENCODE_DB), $env:DG_DOWNLOADS_DIR | Out-Null
           $py = (Get-Command python.exe).Source
           Write-Host "Checkpoint agent=$agent work=$work python=$py"
@@ -140,10 +146,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "checkpoint baseline failed ($LASTEXITCODE)" }
           & $py agent-kit/checkpoint.py restore --work $work --agent $agent
           if ($LASTEXITCODE -ne 0) { throw "checkpoint restore failed ($LASTEXITCODE)" }
-          if ($agentRaw -eq "1") {
-            Get-ChildItem -Path (Split-Path -Parent $env:DG_OPENCODE_DB) -Filter "opencode.db*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-            Write-Host "Diagnostic: cleared restored OpenCode DB for agent-1 (fresh DB/quota test)"
-          }
+          # g31: use a fresh per-agent workspace path (unique OpenCode project ID) and a
+          # fresh OpenCode DB so old C:\agent-kit project state/sessions cannot leak in.
+          Get-ChildItem -Path (Split-Path -Parent $env:DG_OPENCODE_DB) -Filter "opencode.db*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+          Write-Host "g31: fresh OpenCode DB for $agent (workspace=$work)"
 
       - name: Install no-VPN agent watchdog and start OpenCode service
         shell: pwsh
@@ -154,7 +160,8 @@ jobs:
         run: |
           $agentRaw = "$env:AGENT_NUMBER".Trim()
           if (-not $agentRaw) { $agentRaw = "1" }
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows-rdp/setup-agent-automation.ps1 -RdpUser "$env:DG_RDP_USER" -RdpPassword "$env:RDP_PASSWORD" -AgentNumber ([int]$agentRaw) -CheckpointFile "$env:GITHUB_WORKSPACE\agent-kit\checkpoint.py"
+          $workDir = "C:\dg-w31-a$agentRaw"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows-rdp/setup-agent-automation.ps1 -RdpUser "$env:DG_RDP_USER" -RdpPassword "$env:RDP_PASSWORD" -AgentNumber ([int]$agentRaw) -CheckpointFile "$env:GITHUB_WORKSPACE\agent-kit\checkpoint.py" -WorkDir "$workDir"
 
       - name: Enable RDP/SSH and join Tailscale as agent-N
         shell: pwsh
