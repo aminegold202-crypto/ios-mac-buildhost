@@ -23,8 +23,8 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-ue13-high-g28"
-$script:UeWaveId = "ue13-high-2026-12-26-g28"
+$script:WatchdogVersion = "2026-12-26-ue13-high-g29"
+$script:UeWaveId = "ue13-high-2026-12-26-g29"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -301,7 +301,7 @@ function New-OpenCodeSession {
   $body = @{
     location = @{ directory = $script:WorkDir }
     agent = "build"
-    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "max" }
+    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "high" }
   }
   $r = Invoke-OpenCodeApi -Svc $Svc -Path "/api/session" -Method "Post" -Body $body -TimeoutSec 20
   if (-not $r -or -not $r.data -or -not $r.data.id) { throw "Session create returned no data.id" }
