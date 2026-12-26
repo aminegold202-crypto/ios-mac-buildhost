@@ -23,7 +23,10 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-ue13-high-g31"
+$script:WatchdogVersion = "2026-12-26-ue18-max-g32"
+# Wave id intentionally stays g31: existing agents 1-13 checkpoints carry this marker.
+# Changing it would force a wave switch/reset on restart; new agents 14-18 have no marker
+# and therefore switch immediately to their AgentInitialTask entries.
 $script:UeWaveId = "ue13-high-2026-12-26-g31"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
@@ -94,6 +97,11 @@ $script:TaskCatalog = @{
   "UE18" = @{ unit = "UE18"; task = "UE18_search_renderer_hud.md"; report = "UE18_SEARCH_RENDERER_HUD.md"; title = "UE rewrite 18: search renderer, shaders, HUD and view host" }
   "UE19" = @{ unit = "UE19"; task = "UE19_bar_data_renderer.md"; report = "UE19_BAR_DATA_RENDERER.md"; title = "UE rewrite 19: bar data and scene renderer" }
   "UE20" = @{ unit = "UE20"; task = "UE20_bar_view_walk_shaders.md"; report = "UE20_BAR_VIEW_WALK_SHADERS.md"; title = "UE rewrite 20: bar shaders, bar view and walk controller" }
+  "UE21" = @{ unit = "UE21"; task = "UE21_ue_build_ios_config.md"; report = "UE21_UE_BUILD_IOS_CONFIG.md"; title = "UE rewrite 21: UE 5.8 project build, module and iOS packaging configuration" }
+  "UE22" = @{ unit = "UE22"; task = "UE22_game_data_staging_manifest.md"; report = "UE22_DATA_STAGING_MANIFEST.md"; title = "UE rewrite 22: original game data staging, manifest and verification tooling" }
+  "UE23" = @{ unit = "UE23"; task = "UE23_debug_hooks_selftest.md"; report = "UE23_DEBUG_HOOKS_SELFTEST.md"; title = "UE rewrite 23: DG_* debug hooks, console variables and self-test registry" }
+  "UE24" = @{ unit = "UE24"; task = "UE24_static_verification_harness.md"; report = "UE24_STATIC_VERIFICATION_HARNESS.md"; title = "UE rewrite 24: static verification harness for all UE rewrite units" }
+  "UE25" = @{ unit = "UE25"; task = "UE25_asset_reference_registry.md"; report = "UE25_ASSET_REFERENCE_REGISTRY.md"; title = "UE rewrite 25: asset reference registry and PENDING ASSET gap ledger" }
 }
 
 $script:AgentInitialTask = @{
@@ -110,11 +118,18 @@ $script:AgentInitialTask = @{
   11 = "UE11"
   12 = "UE12"
   13 = "UE13"
+  14 = "UE21"
+  15 = "UE22"
+  16 = "UE23"
+  17 = "UE24"
+  18 = "UE25"
 }
 
-# Proven 13-agent method: agents 1-13 take UE01-UE13 as primary tasks; seven of
-# them pick up the remaining UE tasks as queued second tasks after completing
-# their primary task (balanced by Swift source size).
+# Proven method extended to 18 agents: agents 1-13 take UE01-UE13 as primary
+# tasks; seven of them pick up UE14-UE20 as queued second tasks after completing
+# their primary task; agents 14-18 take the new UE21-UE25 cross-cutting tasks
+# (iOS build config, data staging, debug hooks, verification harness, asset
+# registry) as their primary tasks.
 $script:AgentFollowupQueue = @{
   1 = @("UE20")
   2 = @("UE15")
@@ -301,7 +316,7 @@ function New-OpenCodeSession {
   $body = @{
     location = @{ directory = $script:WorkDir }
     agent = "build"
-    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "high" }
+    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "max" }
   }
   $r = Invoke-OpenCodeApi -Svc $Svc -Path "/api/session" -Method "Post" -Body $body -TimeoutSec 20
   if (-not $r -or -not $r.data -or -not $r.data.id) { throw "Session create returned no data.id" }
@@ -611,7 +626,7 @@ function Initialize-AgentSession {
     try { Remove-Item -LiteralPath $script:SessionPath -Force -ErrorAction SilentlyContinue } catch {}
     $forceFreshSession = $true
     $promptText = "New task assigned: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in $($script:WorkDir), and write the required report $($task.report)."
-    Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #high session; followup_queue=$($followups -join ',')."
+    Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #max session; followup_queue=$($followups -join ',')."
   } else {
     $task = Get-CurrentTask
     if (-not $task) {
@@ -645,8 +660,8 @@ function Initialize-AgentSession {
       $newSession = New-OpenCodeSession -Svc $Svc
       $sid = [string]$newSession.id
       $createdFresh = $true
-      Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#high, dir=$($script:WorkDir))"
-      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#high" })
+      Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#max, dir=$($script:WorkDir))"
+      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#max" })
     } catch {
       Write-Log "Session create failed: $($_.Exception.Message)"
       return $false
@@ -961,7 +976,7 @@ $state = Load-WatchdogState
 $pubIp = ""
 try { $pubIp = [string](Invoke-RestMethod -Uri "https://api.ipify.org?format=json" -TimeoutSec 8).ip } catch {}
 Write-Log "Runner public IP: $pubIp"
-Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#high, run=$($script:Cfg.runId), workDir=$($script:WorkDir))."
+Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#max, run=$($script:Cfg.runId), workDir=$($script:WorkDir))."
 
 function Start-OpenCodeServiceTask {
   try {

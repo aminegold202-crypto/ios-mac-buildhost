@@ -1,8 +1,8 @@
 # Task UE02 — UE rewrite 02: bootstrap, settings, save, progression, platform
 
-- **Unit:** UE02 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
+- **Unit:** UE02 (18-agent UE rewrite wave, model `#max`; 25 UE tasks across 18 agents; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-2. **Report file:** `UE02_BOOTSTRAP_SETTINGS_SAVE.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
 - **Assigned Swift sources (read-only):** `Sources/main.swift` (26 lines), `Sources/Settings.swift` (462 lines), `Sources/SaveSystem.swift` (96 lines), `Sources/Progression.swift` (147 lines), `Sources/PlatformLifecycle.swift` (247 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGGameInstance.h`, `DGGameInstance.cpp`, `DGSettings.h`, `DGSettings.cpp`, `DGSaveGame.h`, `DGSaveGame.cpp`, `DGProgression.h`, `DGProgression.cpp`, `DGPlatform.h`, `DGPlatform.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

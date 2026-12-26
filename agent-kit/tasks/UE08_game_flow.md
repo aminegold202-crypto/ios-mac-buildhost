@@ -1,8 +1,8 @@
 # Task UE08 — UE rewrite 08: game flow, overlays, transitions, hooks
 
-- **Unit:** UE08 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
+- **Unit:** UE08 (18-agent UE rewrite wave, model `#max`; 25 UE tasks across 18 agents; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-8. **Report file:** `UE08_GAME_FLOW.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
 - **Assigned Swift sources (read-only):** `Sources/Flow.swift` (1713 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGFlow.h`, `DGFlow.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

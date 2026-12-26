@@ -125,7 +125,7 @@ $config = [ordered]@{
   checkpointStateDir = [string]$checkpointStateDir
   opencodeDb = (Join-Path $shareDir "opencode.db")
   downloadsDir = [string]$downloadsDir
-  model = "opencode/deepseek-v4.1-flash-free#high"
+  model = "opencode/deepseek-v4.1-flash-free#max"
 }
 $json = $config | ConvertTo-Json -Depth 5
 [IO.File]::WriteAllText($configPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -157,7 +157,7 @@ function Set-FullOpenCodePermissions {
   if (-not $doc.PSObject.Properties['$schema']) {
     Set-Prop $doc '$schema' 'https://opencode.ai/config.json'
   }
-  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#high'
+  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#max'
   $rules = @(
     [pscustomobject]@{ action = "*"; resource = "*"; effect = "allow" },
     [pscustomobject]@{ action = "read"; resource = "*"; effect = "allow" },
@@ -178,7 +178,7 @@ function Set-FullOpenCodePermissions {
     $agentObj = $null
     if ($agents.PSObject.Properties[$agentName] -and $agents.$agentName) { $agentObj = $agents.$agentName }
     else { $agentObj = New-Object psobject; Set-Prop $agents $agentName $agentObj }
-    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#high'
+    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#max'
   }
   $out = $doc | ConvertTo-Json -Depth 100
   [IO.File]::WriteAllText($ConfigPath, $out, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -246,7 +246,7 @@ try {
     $cErr = Join-Path $canaryDir "setup-canary.err"
     Remove-Item $cOut, $cErr -Force -ErrorAction SilentlyContinue
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $cp = Start-Process -FilePath $canaryExe -ArgumentList @("run","--standalone","--model","opencode/deepseek-v4.1-flash-free#high","Reply with exactly: SETUP_CANARY_OK") -WorkingDirectory $canaryDir -NoNewWindow -PassThru -RedirectStandardOutput $cOut -RedirectStandardError $cErr
+    $cp = Start-Process -FilePath $canaryExe -ArgumentList @("run","--standalone","--model","opencode/deepseek-v4.1-flash-free#max","Reply with exactly: SETUP_CANARY_OK") -WorkingDirectory $canaryDir -NoNewWindow -PassThru -RedirectStandardOutput $cOut -RedirectStandardError $cErr
     $cDone = $cp.WaitForExit(30000)
     if (-not $cDone) { try { $cp.Kill($true) } catch {} }
     $cSec = [math]::Round($sw.Elapsed.TotalSeconds, 1)
@@ -465,7 +465,7 @@ for ($i = 0; $i -lt 45; $i++) {
 
 Write-Host "Agent number: $AgentNumber (agent-$AgentNumber)"
 Write-Host "RDP profile: $userHome"
-Write-Host "Model variant: opencode/deepseek-v4.1-flash-free#high"
+Write-Host "Model variant: opencode/deepseek-v4.1-flash-free#max"
 Write-Host "Legacy VPN automation removed; no-VPN watchdog installed and started (scheduled task $taskName)."
 Write-Host "Service start task: $startTaskName (registered=$registered, service.json=$svcReady)"
 Write-Host "Watchdog script: $watchdogDest"

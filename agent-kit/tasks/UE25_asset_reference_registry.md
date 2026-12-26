@@ -1,0 +1,33 @@
+# Task UE25 — UE rewrite 25: asset reference registry and PENDING ASSET gap ledger
+
+- **Unit:** UE25 (18-agent UE rewrite wave, model `#max`; 25 UE tasks across 18 agents; NOT a G/H package, NOT counted in task4 X/20).
+- **Owner:** agent-18 (primary task). **Report file:** `UE25_ASSET_REFERENCE_REGISTRY.md` (workspace root `C:\agent-kit`).
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Assigned reference sources (read-only):** all 49 files under `Sources/` (asset references), `reference/resources-manifest.txt` (1372 original resource entries with byte sizes), `Resources/data/` (266 JSONs), `Resources/text/` (17 tables), `Resources/wb/` (99 layouts), `reference/bar-json/` (5 files), `context/evidence-ledger.md`, `context/status.md`, `context/v12-delta-evidence.md`, `context/v12-settings-ui-notes.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, `ue/README_UE_REWRITE.md`.
+- **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGAssetRegistry.h`, `DGAssetRegistry.cpp`.
+- **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, `context/evidence-ledger.md`, `context/status.md`, `reference/resources-manifest.txt`, and every assigned Swift source.
+
+## Mission
+
+Implement a self-contained UE 5.8 asset reference registry for `DrunkenGoddessUE` that gives every subsystem one canonical lookup for the original game data files and runtime assets referenced by the native Swift port, preserving exact logical names/relative paths and explicitly marking assets absent from the Windows workspace as `PENDING ASSET` (never inventing files or fake paths). Also produce the cross-check between `Sources/*.swift` asset references, `reference/resources-manifest.txt`, the staged JSON trees, and the known missing-asset disclosures in `context/`. This is real UE C++ plus evidence-backed auditing, not a report-only audit. Windows RDP lacks the binary assets (`Resources/bar`, `img`, `fonts`, `frames`): verify statically and mark runtime/visual parity `PENDING MAC` / `PENDING ASSET`.
+
+## Required work
+
+- Implement `DGAssetRegistry.h/.cpp` using UE 5.8-native types/APIs only (`FString`, `FName`, `TArray`, `TMap`, `TPair`, `FPaths`, `IFileManager`, `UE_LOG`, `CoreMinimal.h` first, `#pragma once`):
+  - Define an asset category enum (`Data`, `Text`, `WBLayout`, `BarJson`, `Movie`, `Audio`, `Image`, `Font`, `Other`/`Unknown`) and a descriptor struct holding logical key/relative path (original `Resources/...` path), category, presence status (`PresentOnWindows`, `PendingAsset`, `Unknown`) and optional notes.
+  - Provide a static registry populated from data derived deterministically from the staged JSON trees and `reference/resources-manifest.txt` (prefer generating the table into `DGAssetRegistry.cpp` from a script you run, but keep the script outside target files or embed it in report commands only — the only created UE files are `DGAssetRegistry.h/.cpp`). Include all 266 data JSONs, 17 text JSONs, 99 WB JSONs, 5 bar-json files, plus at least every resource entry referenced by `Sources/*.swift` and every known missing asset disclosed in `context/status.md`/`context/evidence-ledger.md` (e.g. `T2DArray_Choise_*` hands, `M_UI_BurnFireField`, `MI_Boot_Fam_ChromaKey`, `MP_MainGame_Runskill`/`DG_Pick`, `T_Num_10`, `Resources/text/Bar_Souls.json` truncation note). If embedding all 1372 manifest entries is too large, document the exact generated subset rule and ensure lookups fall back to computing the manifest path for any `Resources/...` logical path; never silently drop referenced entries.
+  - Provide lookup helpers: `Find(LogicalPath)`/`FindById(FName)`, `ResolveContentPath(LogicalPath)` mapping to the UE staged path (`Content/Data/Original/...` for JSON buckets, `Content/Original/...` or documented root for media), `IsPendingAsset(LogicalPath)`, `GetByCategory(Category)`, `GetMissingAssets()`, and a `ValidateAgainstFileSystem()` helper using `FPaths`/`IFileManager` that logs present/missing counts and returns a summary struct. Clearly document that on Windows only the JSON buckets are staged, so binary assets validate as missing `PENDING ASSET`.
+  - Keep names/identifiers/relative paths exact; no UIKit/Swift/Foundation APIs; no fabricated asset entries; no references to `reference/reflux-player`.
+- Audit every asset literal in `Sources/*.swift` (file names like `bar_layout.json`, `bar_assets.json`, `FamAnim.json`, `Scripts.json`, `Seq.json`, `DA_Tips.json`, `img/...png`, movie patterns `*_LOOP.mp4`, audio/font directories, etc.) and map it to its original manifest entry/category or mark `PENDING ASSET`/`UNKNOWN`. Check `context/` for known missing assets and discrepancies (e.g. `Bar_Souls.json` truncated at 152,064 bytes mid-row `SOULS_COMMON_REJECTION01_010`) and record them in the report frozen ledger.
+- Run static checks from `C:\agent-kit`: parse/count manifest entries (1372 lines), verify the registry's logical paths are subsets/match manifest (or exact generated counts), check all Swift asset literals appear in registry/report, verify no duplicate logical keys, no forbidden tokens, header guard/include order, and code-size sanity. Record exact commands/results.
+
+## Original-game comparison (mandatory)
+
+Compare against the original game evidence (never against another port; **do NOT read/copy `reference/reflux-player/**`**):
+- `reference/resources-manifest.txt` (exact paths/sizes), `context/v12-delta-evidence.md` (data/text/wb counts and 1.0.2 equality), `context/evidence-ledger.md` / `context/status.md` (verified assets and missing assets), `Resources/...` actual files.
+- Record a comparison table in the report: `Swift file:line / manifest path | registry entry (path/category/status) | original evidence (file + key/value, size/line) | match / fixed / PENDING ASSET / disclosure`. Never invent missing assets or hashes.
+
+## Static verification & deliverables
+
+- Write/update `UE25_ASSET_REFERENCE_REGISTRY.md` early and often in `C:\agent-kit\UE25_ASSET_REFERENCE_REGISTRY.md`; finish with a concise summary message. Required report sections: status; Swift/manifest→UE registry coverage mapping with counts; original-game comparison table; static checks (exact commands/results); PENDING MAC/UE BUILD/PENDING ASSET/UNKNOWN; integration assumptions.
+- Save report/progress early and often so work survives provider limits. Work only inside `C:\agent-kit`; never edit `.agent/**`, `task*.txt`, `fuction.txt`, `overall.txt`, `set-progress.sh`, `Sources/**`, `Resources/**`, `reference/**`, or other agents' UE files; no GitHub repos/push/uploads/secrets; no invented assets/behavior.

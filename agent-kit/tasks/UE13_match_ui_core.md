@@ -1,8 +1,8 @@
 # Task UE13 — UE rewrite 13: match UI core loop A (MatchUI.swift 1-1754)
 
-- **Unit:** UE13 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
+- **Unit:** UE13 (18-agent UE rewrite wave, model `#max`; 25 UE tasks across 18 agents; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-13. **Report file:** `UE13_MATCH_UI_CORE.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
 - **Assigned Swift sources (read-only):** `Sources/MatchUI.swift` (3480 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGMatchUI_Core.h`, `DGMatchUI_Core.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

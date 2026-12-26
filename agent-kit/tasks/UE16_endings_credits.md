@@ -1,8 +1,8 @@
 # Task UE16 — UE rewrite 16: endings and credits scenes
 
-- **Unit:** UE16 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
+- **Unit:** UE16 (18-agent UE rewrite wave, model `#max`; 25 UE tasks across 18 agents; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-3 (queued second task after primary UE03). **Report file:** `UE16_ENDINGS_CREDITS.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
 - **Assigned Swift sources (read-only):** `Sources/CreditsScene.swift` (510 lines), `Sources/EndingScene.swift` (467 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGCreditsScene.h`, `DGCreditsScene.cpp`, `DGEndingScene.h`, `DGEndingScene.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

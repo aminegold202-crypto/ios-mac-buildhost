@@ -1,8 +1,8 @@
 # Task UE03 — UE rewrite 03: audio engine, movie player, input & remote control
 
-- **Unit:** UE03 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
+- **Unit:** UE03 (18-agent UE rewrite wave, model `#max`; 25 UE tasks across 18 agents; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-3. **Report file:** `UE03_AUDIO_MOVIE_INPUT.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
 - **Assigned Swift sources (read-only):** `Sources/AudioEngine.swift` (660 lines), `Sources/MovieView.swift` (99 lines), `Sources/InputRouter.swift` (205 lines), `Sources/DGControl.swift` (213 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGAudioEngine.h`, `DGAudioEngine.cpp`, `DGMoviePlayer.h`, `DGMoviePlayer.cpp`, `DGInputRouter.h`, `DGInputRouter.cpp`, `DGControl.h`, `DGControl.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

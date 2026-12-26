@@ -1,4 +1,4 @@
-# UE 5.8 rewrite contract — 13-agent `#high` wave (2026-12-26; 20 UE tasks)
+# UE 5.8 rewrite contract — 18-agent `#max` wave (2026-12-26; 25 UE tasks)
 
 This folder is the Unreal Engine 5.8.4 iOS project skeleton for the Drunken Goddess
 Reflux rewrite (`DrunkenGoddessUE`, module `DrunkenGoddessUE`, bundle
@@ -12,9 +12,11 @@ rewrites an assigned slice of that Swift source into **Unreal Engine 5.8 C++** f
 and verifies every constant, formula, table, identifier, string and layout against the
 **original game** data and evidence, so mistakes do not enter the UE code.
 
-The wave uses the proven **13-agent** setup (`agent-1`…`agent-13`, model `#high`):
+The wave uses the proven **18-agent** setup (`agent-1`…`agent-18`, model `#max`):
 `UE01`–`UE13` are primary tasks; `UE14`–`UE20` are queued second tasks handled by
-agents 1, 2, 3, 5, 10, 11 and 12 after their primary tasks complete.
+agents 1, 2, 3, 5, 10, 11 and 12 after their primary tasks complete; agents 14–18
+take the cross-cutting tasks `UE21`–`UE25` (iOS build/config, data staging, debug
+hooks, static verification harness, asset reference registry).
 
 - This is a **source rewrite**, not a report-only audit: write complete UE C++ files.
 - Read `ORIGINAL_GAME_REFERENCE.md`, `C:\agent-kit\AGENTS.md`, `C:\agent-kit\SESSION_CONTEXT.md` and your task file before starting.

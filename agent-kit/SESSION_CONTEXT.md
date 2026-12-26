@@ -2,9 +2,9 @@
 
 Snapshot as of **2026-12-26 14:10 UTC** (UE rewrite wave active; proven 13-agent method). Read this before starting your task.
 
-## ACTIVE WAVE: 13-agent Unreal Engine 5.8 rewrite (2026-12-26, model `#high`)
-- User directive (2026-12-26): rewrite the native port source into **Unreal Engine 5.8 C++ for iOS**, comparing every constant/formula/table/layout against the original game. After the earlier 20-runner max-variant dispatch hit provider free-limit 429s, the user directed using the **13-agent method that worked before**: only `agent-1`…`agent-13`, model variant **`#high`**, same Windows RDP fleet/watchdog flow (plus the verified real-profile + OpenCode DB checkpoint fixes).
-- Units **`UE01`–`UE20`** (task files `tasks/UE01_*.md`…`tasks/UE20_*.md`, catalogued in `quota-recovery.ps1` `TaskCatalog`). `AgentInitialTask` maps agents 1–13 → `UE01`–`UE13` as primary tasks. `AgentFollowupQueue` queues the remaining tasks as second tasks: agent-10→`UE14`, agent-2→`UE15`, agent-3→`UE16`, agent-11→`UE17`, agent-5→`UE18`, agent-12→`UE19`, agent-1→`UE20`.
+## ACTIVE WAVE: 18-agent Unreal Engine 5.8 rewrite (2026-12-26, model `#max`)
+- User directive (2026-12-26): rewrite the native port source into **Unreal Engine 5.8 C++ for iOS**, comparing every constant/formula/table/layout against the original game. The g31 path fix (unique per-agent workspace `C:\dg-w31-a<N>` = unique OpenCode project ID + fresh DB) resolved the earlier `provider.free-limit` 429s. The user then directed extending the fleet to **18 agents** (`agent-1`…`agent-18`) and switching all agents to model variant **`#max`**.
+- Units **`UE01`–`UE25`** (task files `tasks/UE01_*.md`…`tasks/UE25_*.md`, catalogued in `quota-recovery.ps1` `TaskCatalog`). `AgentInitialTask` maps agents 1–13 → `UE01`–`UE13` and agents 14–18 → `UE21`–`UE25` (iOS build/config, data staging, debug hooks, static verification harness, asset registry) as primary tasks. `AgentFollowupQueue` queues the remaining tasks as second tasks: agent-10→`UE14`, agent-2→`UE15`, agent-3→`UE16`, agent-11→`UE17`, agent-5→`UE18`, agent-12→`UE19`, agent-1→`UE20`.
 - Each task rewrites its assigned slice of the 49 native `Sources/*.swift` files into UE C++ under `ue/Source/DrunkenGoddessUE/` (target files listed in the task) plus a `UE##_*.md` report in `C:\agent-kit`.
 - Workspace layout on Windows: `C:\agent-kit\ue\` (UE 5.8.4 iOS skeleton from repo `ue/`, plus `README_UE_REWRITE.md` and `ORIGINAL_GAME_REFERENCE.md`), `Sources\` (native Swift reference — read-only in this wave), `Resources\data` (266 JSONs), `Resources\text` (17 tables), `Resources\wb` (99 screens), `reference\bar-json` (5 decoded original bar scene dumps), `context/*.md` evidence.
 - Original-game comparison is mandatory in every report (`Swift file:line | UE file:line | original evidence file+key/value | match / fixed / disclosure`). `reference/reflux-player/**` is a third-party port and MUST NOT be opened or copied.
@@ -39,7 +39,7 @@ Snapshot as of **2026-12-26 14:10 UTC** (UE rewrite wave active; proven 13-agent
   static evidence, not accepted units until Mac compile/simulator/device evidence passes.
 - **Agent workspace on Windows RDP:** `C:\agent-kit` (kit + staged `Sources/`, `Resources/text|wb|data`,
   `Info.plist`, `build.sh`, `package.sh`). Reports go in `C:\agent-kit\<REPORT>.md`.
-- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#high` (variant `#high` everywhere; proven working config for the 13-agent fleet). Fallbacks: `flint-v1.1-free#high`, `iceman-free#high`, `nemotron-3.5-lightning-free#high`, `deepseek-v4.1-flash-free#high`.
+- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#max` (variant `#max` everywhere; all agents switched to max on 2026-12-26).
 - **Progress files (main agent only):**
   - `/var/jb/var/mobile/task4.txt` = `80% - 16/20 units done (U1-U13,U15,U18,U19); U14,U16,U17,U20 pending` (main-agent state; not editable from agents)
   - `/var/jb/var/mobile/fuction.txt` = current +5% step sub-progress; `/var/jb/var/mobile/overall.txt` = 25% (untouched).
@@ -112,7 +112,7 @@ Never claim simulator/xcrun evidence from a Windows host; mark it **PENDING MAC*
 - `v12-unit-plan.md` — 20-unit plan with acceptance checks/evidence (status rows partially stale)
 - `status.md` — full project history (Dec 21–25)
 - `evidence-ledger.md` — fidelity evidence ledger (verified/partial/unknown)
-- `agent-orchestration.md` — no-VPN fleet workflow (13 active agents agent-1..13, #high, checkpoints)
+- `agent-orchestration.md` — no-VPN fleet workflow (18 active agents agent-1..18, #max, checkpoints)
 - `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md` — 13-agent UE 5.8 rewrite contract (20 tasks `UE01`–`UE20`) and original-game data map
 - `v12-delta-evidence.md`, `v12-inventory.md`, `v12-settings-ui-notes.md`, `u15_audit.md`
 - `release_notes.md` — earlier public release notes (stale)
