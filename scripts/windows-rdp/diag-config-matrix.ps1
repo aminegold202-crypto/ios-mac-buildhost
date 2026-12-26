@@ -94,4 +94,17 @@ Set-FullProfile
 Run-Test -Tag "T9_full_work_flint" -Dir $work -Model "opencode/flint-v1.1-free"
 Set-FullProfile
 Run-Test -Tag "T10_full_empty_again" -Dir $empty
+# T11: remove MCP server from config (fleet candidate: no REA MCP for UE)
+Set-FullProfile
+$doc = Get-Content -Raw -LiteralPath $cfgPath | ConvertFrom-Json -AsHashtable
+$doc.Remove("mcp")
+[IO.File]::WriteAllText($cfgPath, ($doc | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+Run-Test -Tag "T11_full_noMcp_work" -Dir $work
+# T12: remove cli.json while keeping full config
+Set-FullProfile
+$cliPath = Join-Path $profileCfg "cli.json"
+if (Test-Path -LiteralPath $cliPath) { Rename-Item -LiteralPath $cliPath -NewName "cli.json.matrixbak" -Force }
+Run-Test -Tag "T12_full_noCliJson_work" -Dir $work
+if (Test-Path -LiteralPath ($cliPath + ".matrixbak")) { Rename-Item -LiteralPath ($cliPath + ".matrixbak") -NewName "cli.json" -Force }
+Set-FullProfile
 Say "MATRIX_DONE"
