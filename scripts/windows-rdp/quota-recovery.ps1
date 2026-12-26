@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-overall-fidelity-g22"
+$script:WatchdogVersion = "2026-12-26-overall-fidelity-g23"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -61,6 +61,18 @@ $script:TaskCatalog = @{
   "G12" = @{ unit = "G12"; task = "G12_progression_mechanics.md"; report = "G12_PROGRESSION_MECHANICS.md"; title = "Overall fidelity: progression mechanics (difficulty/challenge/rewards/growth)" }
   "G13" = @{ unit = "G13"; task = "G13_match_hud_fidelity.md"; report = "G13_MATCH_HUD_FIDELITY.md"; title = "Overall fidelity: match HUD 2D layout/animations" }
   "G14" = @{ unit = "G14"; task = "G14_platform_input_lifecycle.md"; report = "G14_PLATFORM_INPUT_LIFECYCLE.md"; title = "Overall fidelity: platform input/lifecycle/device integration" }
+  "H01" = @{ unit = "H01"; task = "H01_g04_script_coverage.md"; report = "H01_G04_SCRIPT_COVERAGE.md"; title = "Follow-up: G04 event script opcode/full-script coverage" }
+  "H02" = @{ unit = "H02"; task = "H02_g01_audio_volume_audit.md"; report = "H02_G01_AUDIO_VOLUME_AUDIT.md"; title = "Follow-up: G01 audio settings volume/mute wiring audit" }
+  "H03" = @{ unit = "H03"; task = "H03_g07_match_integration.md"; report = "H03_G07_MATCH_INTEGRATION.md"; title = "Follow-up: G07 match integration regression audit" }
+  "H04" = @{ unit = "H04"; task = "H04_g06_static_compile_audit.md"; report = "H04_G06_STATIC_COMPILE_AUDIT.md"; title = "Follow-up: G06 static compile-hardening + save round-trip audit" }
+  "H05" = @{ unit = "H05"; task = "H05_g02_search_input.md"; report = "H05_G02_SEARCH_INPUT.md"; title = "Follow-up: G02 search walk/look input + hooks audit" }
+  "H06" = @{ unit = "H06"; task = "H06_g10_text_audit.md"; report = "H06_G10_TEXT_AUDIT.md"; title = "Follow-up: G10 new-screen localization audit" }
+  "H07" = @{ unit = "H07"; task = "H07_g11_frontend_wiring.md"; report = "H07_G11_FRONTEND_WIRING.md"; title = "Follow-up: G11 front-end wiring audit after G05/G06" }
+  "H08" = @{ unit = "H08"; task = "H08_g12_progression_save_audit.md"; report = "H08_G12_PROGRESSION_SAVE_AUDIT.md"; title = "Follow-up: G12 progression/save persistence audit" }
+  "H09" = @{ unit = "H09"; task = "H09_g13_match_hud_audit.md"; report = "H09_G13_MATCH_HUD_AUDIT.md"; title = "Follow-up: G13 match HUD integration audit" }
+  "H10" = @{ unit = "H10"; task = "H10_g14_touch_bridge.md"; report = "H10_G14_TOUCH_BRIDGE.md"; title = "Follow-up: G14 remote touch bridge fix + lifecycle audit" }
+  "H11" = @{ unit = "H11"; task = "H11_g05_integration_debug.md"; report = "H11_G05_INTEGRATION_DEBUG.md"; title = "Follow-up: G05 endings/credits integration + credits debug hook" }
+  "H12" = @{ unit = "H12"; task = "H12_g08_flow_lifecycle.md"; report = "H12_G08_FLOW_LIFECYCLE.md"; title = "Follow-up: G08 flow transitions / overlay lifecycle audit" }
 }
 
 $script:AgentInitialTask = @{
