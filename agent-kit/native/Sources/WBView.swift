@@ -174,6 +174,16 @@ final class WBNodeView: UIView {
         return c.measure(avail)
     }
 
+    /// UUniformGridPanel column count: G06 `_cols` override, else the widget's ColumnCount property
+    /// (WB_TipsList default 3), else the legacy auto square-ish fallback used before G06.
+    private func uniformGridColumns(_ n: Int) -> Int {
+        let c = intv(node.props["_cols"], 0)
+        if c > 0 { return c }
+        let pc = intv(node.props["ColumnCount"], 0)
+        if pc > 0 { return pc }
+        return max(1, Int(ceil(sqrt(Double(max(1, n))))))
+    }
+
     func measure(_ avail: CGSize) -> CGSize {
         let cls = node.cls
         let p = node.props
@@ -269,7 +279,7 @@ final class WBNodeView: UIView {
             // UUniformGridPanel desired size: max child size per cell + SlotPadding around every cell.
             let n = children.filter { !$0.collapsed }.count
             if n > 0 {
-                let cols = max(1, Int(ceil(sqrt(Double(n)))))
+                let cols = uniformGridColumns(n)
                 let rows = max(1, Int(ceil(Double(n) / Double(cols))))
                 let sp = padding(p["SlotPadding"])
                 var cw: CGFloat = 0, ch: CGFloat = 0
@@ -491,7 +501,9 @@ final class WBNodeView: UIView {
             }
         case "UniformGridPanel":
             let n = children.count
-            let cols = max(1, Int(ceil(sqrt(Double(max(1, n))))))
+            let cols = uniformGridColumns(n)
+            // G06: WB_TipsList relies on the widget's ColumnCount default (3); C++ AddChildToUniformGrid
+            // supplies explicit (row, col). Entries are inserted row-major, so count/cols gives the rows.
             let rows = max(1, Int(ceil(Double(n) / Double(cols))))
             let sp = padding(node.props["SlotPadding"])
             let cw = (b.width - sp.left * CGFloat(cols + 1)) / CGFloat(cols)
@@ -1683,9 +1695,13 @@ final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
             if wn.isEmpty { target = base }
             else {
                 target = search(base, wn) ?? search(rootView, wn)
+                // screen root widgets (WB_AutoSaveToast, WB_SearchLevelRoundBanner) export their root
+                // node as "Root" while their animation tracks still address the root widget by name.
+                // With a component scope the base is that component view; without one it is rootView.
+                if target == nil, wn == screenName { target = base }
                 // expanded component roots are renamed to the instance name (Card_11 ...); their
                 // animation tracks still reference the blueprint root name (Overlay_13, Overlay_1, ...).
-                if target == nil, base.node.compClass != nil, let rn = base.node.rootName, wn == rn { target = base }
+                if target == nil, let rn = base.node.rootName, wn == rn { target = base }
                 if target == nil, base.node.compClass == "WB_MainGame_SkillCard", wn == "Overlay_13" { target = base }
                 if target == nil {
                     let cc = base.node.compClass ?? ""

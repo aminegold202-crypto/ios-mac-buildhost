@@ -177,6 +177,8 @@ final class StageVC: UIViewController {
     private var dgRunnerWasRunning = false
     /// G14: Flow timers/animations that come due while the platform is suspended, run in order on resume.
     private var dgDeferred: [() -> Void] = []
+    /// Strong owners for G06 debug screens opened via DG_SCREEN (Mac simulator screenshots).
+    private var g06DebugHold: [AnyObject] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -188,6 +190,7 @@ final class StageVC: UIViewController {
         view.addSubview(stage)
         TextDB.shared.setLanguage(Settings.shared.effectiveLanguage)
         progress_load()
+        g06SaveSystemInstall()
         PlatformLifecycle.shared.noteProgressLoaded()
         // UDGUI startup routing: "Language" when Settings->Language.IsEmpty(), else "Boot" -> Title.
         // Debug capture / self-test launches keep going straight to the title as before.
@@ -244,11 +247,65 @@ final class StageVC: UIViewController {
                 case "settings":
                     self.openSettings()
                     self.settingsDebugStep(step)
-                default: break
+                default: self.g06DebugScreen(scr, step: step)
                 }
             }
         }
     }
+    /// G06 debug entry points for Mac simulator screenshots (`DG_SCREEN=...`, optional `DG_STEP`):
+    /// tricklist, soultrickresult, soulresult, soultrickhelp, tips, tutorial, itemget, keyitem,
+    /// choicesimple, searchhud, banner, blackbelt, deathcall, toast, titleconfirm, challenge,
+    /// rewardaccept (unattested WB_RewardAcceptDialogue render check).
+    /// These only mount the real WB screen controllers on the stage; no gameplay state is faked.
+    private func g06DebugScreen(_ scr: String, step: Int) {
+        dgLog("G06 debug screen=\(scr) step=\(step) save={\(g06SaveSummaryLine())}\n")
+        switch scr {
+        case "tricklist", "soultrickresult":
+            guard let c = G06TrickListController(screenName: scr == "tricklist" ? "WB_TrickList" : "WB_SoulTrickResult") else { return }
+            c.tree.frame = stage.bounds
+            stage.addSubview(c.tree)
+            g06DebugHold.append(c)
+            if let f = c.firstFocus() { c.tree.focus(f, quiet: true) }
+        case "soulresult":
+            if let c = G06SoulResultController(host: stage) { g06DebugHold.append(c) }
+        case "soultrickhelp":
+            if let c = G06SoulTrickHelpController(host: stage, cards: step > 0 ? [1, 2] : [1, 2, 3]) { g06DebugHold.append(c) }
+        case "tips":
+            if let c = G06TipsController(host: stage) { g06DebugHold.append(c) }
+        case "tutorial":
+            if let c = g06ShowTutorial(host: stage, table: "Help", titleKey: "HELP_000_TITLE", bodyKey: "HELP_000_TEXT") { g06DebugHold.append(c) }
+        case "itemget":
+            if let c = G06ItemGetController(host: stage, title: g06KeyItemTitle(K_GOLD), text: g06KeyItemText(K_GOLD), imageAsset: g06KeyItemAsset(K_GOLD)) { g06DebugHold.append(c) }
+        case "keyitem":
+            if let c = g06ShowKeyItemInfo(host: stage, bit: K_GOLD) { g06DebugHold.append(c) }
+        case "choicesimple":
+            let opts = [progressionChallengeContinueLabel(wins: 2), progressionChallengeNewGameLabel()]
+            if let c = G06ChoiceSimpleController(host: stage, options: opts, onPick: { i in dgLog("G06 debug choicesimple pick=\(i)\n") }) { g06DebugHold.append(c) }
+        case "searchhud":
+            if let c = G06SearchHudController(host: stage) { g06DebugHold.append(c) }
+        case "banner":
+            if let c = G06SearchBannerController.show(host: stage, level: 2, round: 1) { g06DebugHold.append(c) }
+        case "blackbelt":
+            if let c = G06BlackBeltController.showBlackBelt(host: stage, text: g06UI("SYS_05BTN_TTL_010")) { g06DebugHold.append(c) }
+        case "deathcall":
+            if let c = G06BlackBeltController.showDeathCall(host: stage, text: g06UI("SYS_AUTOSAVE_000")) { g06DebugHold.append(c) }
+        case "toast":
+            if let c = G06AutoSaveToastController.show(host: stage, notSaved: step > 0) { g06DebugHold.append(c) }
+        case "titleconfirm":
+            presentConfirm(message: uiT("SYS_05BTN_TTL_080"),
+                           onYes: { dgLog("G06 debug titleconfirm answer=1\n") },
+                           onNo: { dgLog("G06 debug titleconfirm answer=0\n") })
+        case "challenge":
+            titleChallengePressed()
+        case "rewardaccept":
+            // No attested trigger or localized strings exist for WB_RewardAcceptDialogue (see RewardAcceptUI.swift);
+            // render check only, using existing localized UI strings as caller-supplied sample content.
+            if let c = G06RewardAcceptController(host: stage, heading: uiT("SYS_05BTN_TTL_080"), mainText: uiT("SYS_05BTN_TTL_081"), subText: uiT("SYS_AUTOSAVE_000")) { g06DebugHold.append(c) }
+        default:
+            dgLog("G06 debug screen \(scr) unknown\n")
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let b = view.bounds
@@ -362,6 +419,7 @@ final class StageVC: UIViewController {
         selectPicked = false
         current = nil
         battle = nil
+        g06DebugHold.removeAll()
         screenToken += 1
         stage.subviews.forEach { $0.removeFromSuperview() }
     }

@@ -501,6 +501,32 @@ struct DGProgressData: Codable {
     var endings: [Int] = []
     var run: Data? = nil
     var runChallenge: Data? = nil
+
+    init() {}
+
+    /// G06: tolerant decode so a save written by an older/partial build keeps every field it has and
+    /// falls back to the UDGProgress default for missing keys instead of dropping the whole profile.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = DGProgressData()
+        bStarted = try c.decodeIfPresent(Bool.self, forKey: .bStarted) ?? d.bStarted
+        difficulty = try c.decodeIfPresent(Int.self, forKey: .difficulty) ?? d.difficulty
+        level = try c.decodeIfPresent(Int.self, forKey: .level) ?? d.level
+        totalXP = try c.decodeIfPresent(Int.self, forKey: .totalXP) ?? d.totalXP
+        coins = try c.decodeIfPresent(Int.self, forKey: .coins) ?? d.coins
+        gameLevel = try c.decodeIfPresent(Int.self, forKey: .gameLevel) ?? d.gameLevel
+        round = try c.decodeIfPresent(Int.self, forKey: .round) ?? d.round
+        challengeUnlocked = try c.decodeIfPresent(Bool.self, forKey: .challengeUnlocked) ?? d.challengeUnlocked
+        challengeSeen = try c.decodeIfPresent(Bool.self, forKey: .challengeSeen) ?? d.challengeSeen
+        seenRanks = try c.decodeIfPresent([Int: Int].self, forKey: .seenRanks) ?? d.seenRanks
+        firstHelp = try c.decodeIfPresent(Bool.self, forKey: .firstHelp) ?? d.firstHelp
+        tips = try c.decodeIfPresent([String].self, forKey: .tips) ?? d.tips
+        readTips = try c.decodeIfPresent([String].self, forKey: .readTips) ?? d.readTips
+        souls = try c.decodeIfPresent([String].self, forKey: .souls) ?? d.souls
+        endings = try c.decodeIfPresent([Int].self, forKey: .endings) ?? d.endings
+        run = try c.decodeIfPresent(Data.self, forKey: .run)
+        runChallenge = try c.decodeIfPresent(Data.self, forKey: .runChallenge)
+    }
 }
 var dgProgress = DGProgressData()
 let dgProgressKey = "dg.progress.v12"
@@ -579,15 +605,24 @@ func save_run() {
     let d = snap_states()
     if G.challenge { dgProgress.runChallenge = d } else { dgProgress.run = d }
     progress_save()
+    // UDGDirector::SaveRun: SavedToast only while in Match/Search mode (DGMatch.cpp 553).
+    g06NotifySaveRun()
 }
 
-/// UDGDirector::LoadRun (challenge flag picks RunChallenge).
+/// UDGDirector::LoadRun (DGMatch.cpp 562; challenge flag picks RunChallenge).
 func load_run(_ challenge: Bool) -> Bool {
     guard let d = challenge ? dgProgress.runChallenge : dgProgress.run,
           let st = try? JSONDecoder().decode(GameState.self, from: d) else { return false }
     G = st
     for e in dgProgress.endings { G.endings |= 1 << e }
+    G.doping_rank = G.doping_rank < -1 ? -1 : G.doping_rank
+    builtinG06LogLoad(challenge, bytes: d.count)
     return true
+}
+
+/// Kept separate so load_run's hot path stays readable; defined in SaveSystem.swift via this shim.
+func builtinG06LogLoad(_ challenge: Bool, bytes: Int) {
+    dgLog("G06 LoadRun challenge=\(challenge ? 1 : 0) bytes=\(bytes) level=\(G.level) round=\(G.round) where=\(G.where_) p_level=\(G.p_level) lives=\(G.lives) coins=\(G.coins)\n")
 }
 
 /// UDGDirector::NewGame: carries XP, coins and knowledge over.

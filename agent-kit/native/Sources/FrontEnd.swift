@@ -529,6 +529,12 @@ extension StageVC {
             dlg?.removeFromSuperview()
             onNo()
         }
+        dlg.onBackSwipe = { [weak dlg] in
+            guard !answered else { return }
+            answered = true
+            dlg?.removeFromSuperview()
+            onNo()
+        }
         return dlg
     }
 
@@ -1141,9 +1147,13 @@ extension StageVC {
             }
             runPrepared = true
         }
+        g06LogResume("continue")
+        let resumePoint = g06ClassifyResumePoint()
+        if resumePoint == .search {
+            dgLog("FE: Continue resume point .search (where=1) -> 3D search scene (G02/G03) is not wired into Flow; disclosed stand-in resumes the match level=\(G.level) round=\(G.round)\n")
+        }
         difficultyChosen = G.difficulty
         level = max(1, G.level)
-        // Reference resumes where_ == 1 saves in the 3D search scene; no search scene exists in the port (stand-in: match).
         startMatch(tutorial: false)
     }
 

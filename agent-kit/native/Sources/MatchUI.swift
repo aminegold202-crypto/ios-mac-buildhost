@@ -189,6 +189,11 @@ final class BattleView: UIView, DGPlatformSuspendable {
     private var platformSuspended = false
     private var pausedActions: [() -> Void] = []
     private var menuDebugDone = false
+    // G06: WB_TrickList overlay opened from the game menu (stays above the paused WB_GameMenu).
+    private var trickListCtl: G06TrickListController?
+    // G06: first-match HELP_000 tutorial (UDGDirector::Bottles, DGMatch.cpp 215) + save toast claim.
+    private var firstHelpCtl: G06TutorialController?
+    private var g06OwnsRuntime = false
 
     init(frame: CGRect, difficulty: Int, level: Int) {
         self.difficulty = difficulty
@@ -244,8 +249,16 @@ final class BattleView: UIView, DGPlatformSuspendable {
         pickCompletion = nil
         growthCleanup()
         gameMenuConfirmDismiss()
+        trickListDismiss()
         gameMenuTree?.removeFromSuperview(); gameMenuTree = nil
         gameMenuConfirm?.removeFromSuperview(); gameMenuConfirm = nil
+        firstHelpCtl?.closeNow(); firstHelpCtl = nil
+        if g06OwnsRuntime {
+            g06OwnsRuntime = false
+            g06RunInProgress = false
+            g06ActiveSaveToast = nil
+            g06AutoSaveToastDismiss()
+        }
         pausedActions.removeAll()
         menuPaused = false
         platformSuspended = false
@@ -496,6 +509,13 @@ final class BattleView: UIView, DGPlatformSuspendable {
     }
 
     private func beginMatch() {
+        // G06: UDGDirector::Mode == Match -> SaveRun raises WB_AutoSaveToast (DGMatch.cpp 553-560).
+        g06OwnsRuntime = true
+        g06RunInProgress = true
+        g06ActiveSaveToast = { [weak self] notSaved in
+            guard let self = self, !self.cancelled else { return }
+            G06AutoSaveToastController.show(host: self, notSaved: notSaved)
+        }
         setupRound()
         // DGMatch.cpp:125-127 Match head: SwitchPhase, reset music bands, Hud(true), FamIdle, Music().
         AudioEngine.shared.playSE("SwitchPhase", ui: true)
@@ -829,9 +849,7 @@ final class BattleView: UIView, DGPlatformSuspendable {
         }
 
         // Buttons (DGMenus.cpp 517-522).
-        m.onClick("TrickListButton") {
-            dgLog("Match: GameMenu TrickListButton pressed (WB_TrickList overlay not part of U14)\n")
-        }
+        m.onClick("TrickListButton") { [weak self] in self?.gameMenuOpenTrickList() }
         m.onClick("SettingButton") { [weak self] in
             guard let self = self else { return }
             dgLog("Match: GameMenu SettingButton -> WB_Setting\n")
@@ -944,8 +962,40 @@ final class BattleView: UIView, DGPlatformSuspendable {
         }
     }
 
+    /// G06: UDGGameMenu TrickListButton -> UDGUI::Open("WB_TrickList", 60), DGMenus.cpp 545-615.
+    /// The menu keeps its pause; the list sits above the paused WB_GameMenu and owns input until closed.
+    private func gameMenuOpenTrickList() {
+        guard let m = gameMenuTree, trickListCtl == nil, !menuClosing else { return }
+        guard let c = G06TrickListController(screenName: "WB_TrickList") else {
+            dgLog("Match: GameMenu WB_TrickList missing\n")
+            return
+        }
+        c.tree.frame = bounds
+        c.tree.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(c.tree)
+        trickListCtl = c
+        c.tree.onBackSwipe = { [weak self] in self?.trickListCtl?.handleBack() }
+        c.onClose = { [weak self, weak m] in
+            self?.trickListCtl = nil
+            m?.show("TrickNewBadge", any_new_card(), 3)
+            if let b = m?.button(named: "TrickListButton") { m?.focus(b, quiet: true) }
+            dgLog("Match: GameMenu TrickList closed badge=\(any_new_card() ? 1 : 0)\n")
+        }
+        if let f = c.firstFocus() { c.tree.focus(f, quiet: true) }
+        dgLog("Match: GameMenu TrickList open first=\(c.first) paused=\(menuPaused ? 1 : 0)\n")
+    }
+
+    /// G06: drop the TrickList overlay without firing its onClose focus restore.
+    private func trickListDismiss() {
+        guard let c = trickListCtl else { return }
+        trickListCtl = nil
+        c.onClose = nil
+        c.close()
+    }
+
     private func teardownGameMenu(resumeActions: Bool) {
         gameMenuConfirmDismiss()
+        trickListDismiss()
         if let m = gameMenuTree {
             m.stop("In")
             m.stop("Out")
@@ -1020,6 +1070,22 @@ final class BattleView: UIView, DGPlatformSuspendable {
         dgLog("Match: bottles ready base=\(bonus_parts().base) special=\(bonus_parts().special) maxsame=\(bonus_parts().maxsame) bonus=\(G.last_coin)\n")
         presentBottleChoice()
         after(0.6) { [weak self] in self?.debugLogHud("ready") }
+        // G06: DGMatch.cpp 215 — first toast ever, once the bottle choice has been alone for .5 s.
+        after(dgFast ? 0.2 : 0.55) { [weak self] in self?.maybeShowFirstHelp() }
+    }
+
+    /// G06: `!Progress->bFirstHelp && Now > Calm + .5` -> bFirstHelp = true; Save(); Tutorial(HELP_000).
+    private func maybeShowFirstHelp() {
+        guard !cancelled, showTutorialOnStart, !dgFast, !dgProgress.firstHelp,
+              phase == .bottles, choiceCtl != nil, !menuPaused, trickListCtl == nil, firstHelpCtl == nil,
+              famHelpScope == nil, famTutorialScope == nil, !loadingPauseOpen, !ended else { return }
+        dgProgress.firstHelp = true
+        progress_save()
+        firstHelpCtl = g06ShowTutorial(host: self, table: "Help", titleKey: "HELP_000_TITLE", bodyKey: "HELP_000_TEXT") { [weak self] in
+            self?.firstHelpCtl = nil
+            dgLog("Match: first help tutorial closed\n")
+        }
+        dgLog("Match: first help tutorial HELP_000 shown=\(firstHelpCtl != nil ? 1 : 0)\n")
     }
 
     private func makeBonusPanel() {
