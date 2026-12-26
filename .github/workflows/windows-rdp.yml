@@ -140,6 +140,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "checkpoint baseline failed ($LASTEXITCODE)" }
           & $py agent-kit/checkpoint.py restore --work $work --agent $agent
           if ($LASTEXITCODE -ne 0) { throw "checkpoint restore failed ($LASTEXITCODE)" }
+          if ($agentRaw -eq "1") {
+            Get-ChildItem -Path (Split-Path -Parent $env:DG_OPENCODE_DB) -Filter "opencode.db*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+            Write-Host "Diagnostic: cleared restored OpenCode DB for agent-1 (fresh DB/quota test)"
+          }
 
       - name: Install no-VPN agent watchdog and start OpenCode service
         shell: pwsh

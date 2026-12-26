@@ -251,6 +251,35 @@ try {
   } else {
     Write-Host "Setup standalone canary: opencode.exe not found"
   }
+# Diagnostic: tiny standalone free-model call as runneradmin on this exact runner
+# VM/IP, before the RDP service is started. Tells IP-level free-limit apart from
+# RDP-profile/service/session issues (timestamped in the workflow log).
+try {
+  $canaryExe = @(
+    "C:\npm\prefix\node_modules\@opencode\cli\bin\opencode.exe",
+    "C:\npm\prefix\opencode.exe"
+  ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if ($canaryExe) {
+    $canaryDir = Join-Path $programDataDir "canary"
+    New-Item -ItemType Directory -Force -Path $canaryDir | Out-Null
+    $cOut = Join-Path $canaryDir "setup-canary.out"
+    $cErr = Join-Path $canaryDir "setup-canary.err"
+    Remove-Item $cOut, $cErr -Force -ErrorAction SilentlyContinue
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $cp = Start-Process -FilePath $canaryExe -ArgumentList @("run","--standalone","--model","opencode/deepseek-v4.1-flash-free#high","Reply with exactly: SETUP_CANARY_OK") -WorkingDirectory $canaryDir -NoNewWindow -PassThru -RedirectStandardOutput $cOut -RedirectStandardError $cErr
+    $cDone = $cp.WaitForExit(30000)
+    if (-not $cDone) { try { $cp.Kill($true) } catch {} }
+    $cSec = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+    $cOutText = ""
+    if (Test-Path -LiteralPath $cOut) { $cOutText = (((Get-Content -Raw -LiteralPath $cOut -ErrorAction SilentlyContinue) -replace "\x1b\[[0-9;]*[A-Za-z]","") -replace "\s+"," ").Trim() }
+    $cErrText = ""
+    if (Test-Path -LiteralPath $cErr) { $cErrText = (((Get-Content -Raw -LiteralPath $cErr -ErrorAction SilentlyContinue) -replace "\x1b\[[0-9;]*[A-Za-z]","") -replace "\s+"," ").Trim() }
+    if ($cOutText.Length -gt 160) { $cOutText = $cOutText.Substring(0,160) }
+    if ($cErrText.Length -gt 220) { $cErrText = $cErrText.Substring(0,220) }
+    Write-Host "Setup standalone canary done=$cDone sec=$cSec OUT=$cOutText ERR=$cErrText"
+  } else {
+    Write-Host "Setup standalone canary: opencode.exe not found"
+  }
 } catch {
   Write-Host "Setup standalone canary error: $($_.Exception.Message)"
 }

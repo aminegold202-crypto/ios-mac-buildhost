@@ -47,4 +47,30 @@ jobs:
             Write-Host "IP after: $(Get-IP)"
             try { Write-Host "trace: $((Invoke-RestMethod -Uri 'https://www.cloudflare.com/cdn-cgi/trace' -TimeoutSec 15 | Out-String).Trim() -replace "`n"," | ")" } catch { Write-Host "trace err: $($_.Exception.Message)" }
           }
+          # Test OpenCode free model through the WARP tunnel
+          $prefix = "C:\npm\prefix"
+          $env:PATH = "$prefix;$env:PATH"
+          npm.cmd install -g --prefix $prefix "--allow-scripts=@opencode/cli" "@opencode/cli@2.6.7" 2>&1 | Select-Object -Last 1 | ForEach-Object { Write-Host "npm: $_" }
+          $exe = Join-Path $prefix "node_modules\@opencode\cli\bin\opencode.exe"
+          if (-not (Test-Path $exe)) { Write-Host "NO_OPENCODE_EXE" }
+          else {
+            $cfgDir = Join-Path $env:USERPROFILE ".config\opencode"
+            New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+            [IO.File]::WriteAllText((Join-Path $cfgDir "opencode.json"), '{"$schema":"https://opencode.ai/config.json","model":"opencode/deepseek-v4.1-flash-free#high","permissions":[{"action":"*","resource":"*","effect":"allow"}]}')
+            $wOut = Join-Path $env:RUNNER_TEMP "warp-oc.out"
+            $wErr = Join-Path $env:RUNNER_TEMP "warp-oc.err"
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $op = Start-Process -FilePath $exe -ArgumentList @("run","--standalone","--model","opencode/deepseek-v4.1-flash-free#high","Reply with exactly: PROBE_WARP_OK") -NoNewWindow -PassThru -RedirectStandardOutput $wOut -RedirectStandardError $wErr
+            $done = $op.WaitForExit(35000)
+            if (-not $done) { try { $op.Kill($true) } catch {} }
+            $sec = [math]::Round($sw.Elapsed.TotalSeconds,1)
+            $o = ""
+            if (Test-Path $wOut) { $o = (((Get-Content -Raw $wOut -ErrorAction SilentlyContinue) -replace '\x1b\[[0-9;]*[A-Za-z]','') -replace '\s+',' ').Trim() }
+            $e = ""
+            if (Test-Path $wErr) { $e = (((Get-Content -Raw $wErr -ErrorAction SilentlyContinue) -replace '\x1b\[[0-9;]*[A-Za-z]','') -replace '\s+',' ').Trim() }
+            if ($o.Length -gt 200) { $o = $o.Substring(0,200) }
+            if ($e.Length -gt 260) { $e = $e.Substring(0,260) }
+            Write-Host "WARP_OPENCODE done=$done sec=$sec OUT=$o ERR=$e"
+            Write-Host "IP final: $(Get-IP)"
+          }
           Write-Host "WARP_PROBE_DONE"
