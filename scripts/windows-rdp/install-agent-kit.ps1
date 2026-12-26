@@ -89,7 +89,7 @@ function Update-OpenCodeConfig {
     $list += $target
     Set-Prop $doc 'instructions' $list
   }
-  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#max'
+  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#high'
   Set-Prop $doc 'default_agent' 'build'
   $permissionRules = @(
     [pscustomobject]@{ action = "*"; resource = "*"; effect = "allow" },
@@ -119,7 +119,7 @@ function Update-OpenCodeConfig {
       $agentObj = New-Object psobject
       Set-Prop $agents $agentName $agentObj
     }
-    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#max'
+    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#high'
   }
   $json = $doc | ConvertTo-Json -Depth 100
   [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))

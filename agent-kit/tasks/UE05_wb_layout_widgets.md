@@ -2,7 +2,7 @@
 
 - **Unit:** UE05 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-5. **Report file:** `UE05_WB_LAYOUT_WIDGETS.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
 - **Assigned Swift sources (read-only):** `Sources/WB.swift` (224 lines), `Sources/Anim.swift` (60 lines), `Sources/Widgets.swift` (453 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGWBLayout.h`, `DGWBLayout.cpp`, `DGAnim.h`, `DGAnim.cpp`, `DGWidgets.h`, `DGWidgets.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

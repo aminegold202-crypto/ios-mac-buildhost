@@ -2,7 +2,7 @@
 
 - **Unit:** UE09 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-9. **Report file:** `UE09_SETTINGS_UI_DIALOGS.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
 - **Assigned Swift sources (read-only):** `Sources/SettingsUI.swift` (675 lines), `Sources/HelpUI.swift` (161 lines), `Sources/TipsUI.swift` (277 lines), `Sources/ToastUI.swift` (93 lines), `Sources/ChoiceUI.swift` (129 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGSettingsUI.h`, `DGSettingsUI.cpp`, `DGChoiceUI.h`, `DGChoiceUI.cpp`, `DGHelpUI.h`, `DGHelpUI.cpp`, `DGTipsUI.h`, `DGTipsUI.cpp`, `DGToastUI.h`, `DGToastUI.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

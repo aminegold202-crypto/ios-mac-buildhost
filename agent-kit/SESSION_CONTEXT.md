@@ -38,7 +38,7 @@ Snapshot as of **2026-12-26 ~11:30 UTC** (UE rewrite wave added). Read this befo
   static evidence, not accepted units until Mac compile/simulator/device evidence passes.
 - **Agent workspace on Windows RDP:** `C:\agent-kit` (kit + staged `Sources/`, `Resources/text|wb|data`,
   `Info.plist`, `build.sh`, `package.sh`). Reports go in `C:\agent-kit\<REPORT>.md`.
-- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#max` (variant `#max` everywhere; switched 2026-12-26 for the 20-agent UE rewrite wave). Fallbacks stay variant-less: `flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free`.
+- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#high` (variant `#max` everywhere; switched 2026-12-26 for the 20-agent UE rewrite wave). Fallbacks stay variant-less: `flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free`.
 - **Progress files (main agent only):**
   - `/var/jb/var/mobile/task4.txt` = `80% - 16/20 units done (U1-U13,U15,U18,U19); U14,U16,U17,U20 pending` (main-agent state; not editable from agents)
   - `/var/jb/var/mobile/fuction.txt` = current +5% step sub-progress; `/var/jb/var/mobile/overall.txt` = 25% (untouched).

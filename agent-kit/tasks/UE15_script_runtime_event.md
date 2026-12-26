@@ -2,7 +2,7 @@
 
 - **Unit:** UE15 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-15. **Report file:** `UE15_SCRIPT_RUNTIME_EVENT.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
 - **Assigned Swift sources (read-only):** `Sources/ScriptParser.swift` (195 lines), `Sources/ScriptRuntime.swift` (552 lines), `Sources/EventScene.swift` (922 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGScriptParser.h`, `DGScriptParser.cpp`, `DGScriptRuntime.h`, `DGScriptRuntime.cpp`, `DGEventScene.h`, `DGEventScene.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

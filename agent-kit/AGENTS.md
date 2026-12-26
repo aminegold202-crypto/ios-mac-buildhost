@@ -6,7 +6,7 @@ update)**. Your workspace contains this file, `SESSION_CONTEXT.md`, your `TASK.m
 skills and context so you can act like it.
 
 ## UE 5.8 rewrite wave (2026-12-26) — applies if your task is `UE01`–`UE20`
-- The fleet runs at model variant **`#max`** (`opencode/deepseek-v4.1-flash-free#max`), 20 Windows RDP agents, one task per agent (`UE01`–`UE20`). Old G/H reports in the workspace are history only; do NOT continue old G/H tasks unless TASK.md assigns one.
+- The fleet runs at model variant **`#max`** (`opencode/deepseek-v4.1-flash-free#high`), 20 Windows RDP agents, one task per agent (`UE01`–`UE20`). Old G/H reports in the workspace are history only; do NOT continue old G/H tasks unless TASK.md assigns one.
 - **Your assignment is a source rewrite into Unreal Engine 5.8 C++ for iOS**, in addition to the report: create/edit **only** the UE target files listed in your task under `C:\agent-kit\ue\Source\DrunkenGoddessUE\` (module `DrunkenGoddessUE`). The native port `C:\agent-kit\Sources\*.swift` is **read-only reference** in this wave — do NOT edit it.
 - Read `ue/README_UE_REWRITE.md` and `ue/ORIGINAL_GAME_REFERENCE.md` first. Compare every constant, table, key, ID, formula and layout against the **original game data/evidence** in `Resources/data/`, `Resources/text/`, `Resources/wb/`, `reference/bar-json/` and `context/*.md`. **Never open or copy `reference/reflux-player/**`** (third-party port, excluded).
 - Missing original binaries (audio, movie/film, textures/fonts/bar/frames not staged on Windows) and any unavailable evidence must be disclosed as `PENDING ASSET` / `PENDING MAC` / `UNKNOWN` — never invented or stubbed as if real.

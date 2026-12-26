@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-ue20-max-g24"
+$script:WatchdogVersion = "2026-12-26-ue20-high-g25"
 $script:UeWaveId = "ue20-max-2026-12-26"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
@@ -295,7 +295,7 @@ function New-OpenCodeSession {
   $body = @{
     location = @{ directory = $script:WorkDir }
     agent = "build"
-    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "max" }
+    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "high" }
   }
   $r = Invoke-OpenCodeApi -Svc $Svc -Path "/api/session" -Method "Post" -Body $body -TimeoutSec 20
   if (-not $r -or -not $r.data -or -not $r.data.id) { throw "Session create returned no data.id" }
@@ -603,7 +603,7 @@ function Initialize-AgentSession {
     try { Remove-Item -LiteralPath $script:SessionPath -Force -ErrorAction SilentlyContinue } catch {}
     $forceFreshSession = $true
     $promptText = "New task assigned: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in C:\agent-kit, and write the required report $($task.report)."
-    Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #max session."
+    Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #high session."
   } else {
     $task = Get-CurrentTask
     if (-not $task) {
@@ -637,8 +637,8 @@ function Initialize-AgentSession {
       $newSession = New-OpenCodeSession -Svc $Svc
       $sid = [string]$newSession.id
       $createdFresh = $true
-      Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#max, dir=$($script:WorkDir))"
-      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#max" })
+      Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#high, dir=$($script:WorkDir))"
+      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#high" })
     } catch {
       Write-Log "Session create failed: $($_.Exception.Message)"
       return $false
@@ -756,15 +756,11 @@ function Invoke-TokenLimitShutdown {
     Write-Log "Session $sid still limited (status=$($check.Status)); saving final checkpoint before replacement."
   }
 
-  $saved = Invoke-CheckpointSave -Reason "token_limit" -Retries 3
-  if (-not $saved) {
-    Write-Log "Final checkpoint failed after retries; dispatching replacement anyway so the limited runner is not left stranded."
-  }
-
   # Replacement storm guard: on 2026-12-26 the free gateway rejected fresh runners
   # immediately, and each replacement spawned another replacement. Allow at most
   # 2 automatic replacements per agent per 30 minutes; after that just stop and
-  # let the phone-side dispatcher decide when to retry.
+  # let the phone-side dispatcher decide when to retry. The counter is written
+  # BEFORE the checkpoint so the next runner restores it.
   $nowUtc = (Get-Date).ToUniversalTime()
   $cutoff = $nowUtc.AddMinutes(-30)
   $recent = @()
@@ -776,13 +772,20 @@ function Invoke-TokenLimitShutdown {
     } catch {}
   }
   $allowReplace = ($recent.Count -lt 2)
+  if ($allowReplace) { $recent += $nowUtc.ToString("o") }
+  $State["replacementTimes"] = $recent
+  Save-WatchdogState -State $State
+
+  $saved = Invoke-CheckpointSave -Reason "token_limit" -Retries 3
+  if (-not $saved) {
+    Write-Log "Final checkpoint failed after retries; dispatching replacement anyway so the limited runner is not left stranded."
+  }
+
   if ($allowReplace) {
     [void](Request-ReplacementRun)
-    $recent += $nowUtc.ToString("o")
   } else {
     Write-Log "Replacement storm guard: $($recent.Count) automatic replacements for agent-$($script:AgentNumber) in last 30m; NOT dispatching another."
   }
-  $State["replacementTimes"] = $recent
   $entry.status = "shutdown_requested"
   $entry.shutdownAt = (Get-Date).ToUniversalTime().ToString("o")
   $State.handledErrors[$fp] = $entry
@@ -915,7 +918,7 @@ if (Test-Path -LiteralPath $script:ShutdownRequestPath) {
   }
 }
 $state = Load-WatchdogState
-Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#max, run=$($script:Cfg.runId))."
+Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#high, run=$($script:Cfg.runId))."
 
 function Start-OpenCodeServiceTask {
   try {

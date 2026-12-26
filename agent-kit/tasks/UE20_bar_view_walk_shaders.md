@@ -2,7 +2,7 @@
 
 - **Unit:** UE20 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-20. **Report file:** `UE20_BAR_VIEW_WALK_SHADERS.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
 - **Assigned Swift sources (read-only):** `Sources/BarShaders.swift` (544 lines), `Sources/BarView.swift` (818 lines), `Sources/Walk.swift` (443 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGBarShaders.h`, `DGBarShaders.cpp`, `DGBarView.h`, `DGBarView.cpp`, `DGWalk.h`, `DGWalk.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.
