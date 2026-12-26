@@ -16,7 +16,7 @@ on:
       model:
         description: "OpenCode model id (optional; free fallback models are tried automatically)"
         required: false
-        default: "deepseek-v4.1-flash-free#high"
+        default: "deepseek-v4.1-flash-free#max"
         type: string
       fresh:
         description: "Set to 1 to force a fresh OpenCode session on a restored workspace (new wave)"
@@ -151,7 +151,7 @@ jobs:
           DG_FRESH_SESSION: ${{ inputs.fresh }}
         run: |
           set -euo pipefail
-          MODEL="${INPUT_MODEL:-deepseek-v4.1-flash-free#high}"
+          MODEL="${INPUT_MODEL:-deepseek-v4.1-flash-free#max}"
           echo "Agent: $AGENT_TITLE"
           echo "Workspace: $AGENT_DIR"
           python3 agent-kit/action_runner.py run \

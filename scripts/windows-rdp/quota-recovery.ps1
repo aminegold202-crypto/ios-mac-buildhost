@@ -23,7 +23,8 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-overall-fidelity-g23"
+$script:WatchdogVersion = "2026-12-26-ue20-max"
+$script:UeWaveId = "ue20-max-2026-12-26"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -73,22 +74,49 @@ $script:TaskCatalog = @{
   "H10" = @{ unit = "H10"; task = "H10_g14_touch_bridge.md"; report = "H10_G14_TOUCH_BRIDGE.md"; title = "Follow-up: G14 remote touch bridge fix + lifecycle audit" }
   "H11" = @{ unit = "H11"; task = "H11_g05_integration_debug.md"; report = "H11_G05_INTEGRATION_DEBUG.md"; title = "Follow-up: G05 endings/credits integration + credits debug hook" }
   "H12" = @{ unit = "H12"; task = "H12_g08_flow_lifecycle.md"; report = "H12_G08_FLOW_LIFECYCLE.md"; title = "Follow-up: G08 flow transitions / overlay lifecycle audit" }
+  "UE01" = @{ unit = "UE01"; task = "UE01_core_data_localization.md"; report = "UE01_CORE_DATA_LOCALIZATION.md"; title = "UE rewrite 01: core data, tables, localization" }
+  "UE02" = @{ unit = "UE02"; task = "UE02_bootstrap_settings_save.md"; report = "UE02_BOOTSTRAP_SETTINGS_SAVE.md"; title = "UE rewrite 02: bootstrap, settings, save, progression, platform" }
+  "UE03" = @{ unit = "UE03"; task = "UE03_audio_movie_input.md"; report = "UE03_AUDIO_MOVIE_INPUT.md"; title = "UE rewrite 03: audio engine, movie player, input & remote control" }
+  "UE04" = @{ unit = "UE04"; task = "UE04_match_rules.md"; report = "UE04_MATCH_RULES.md"; title = "UE rewrite 04: match rules v1.2 (Rules.swift)" }
+  "UE05" = @{ unit = "UE05"; task = "UE05_wb_layout_widgets.md"; report = "UE05_WB_LAYOUT_WIDGETS.md"; title = "UE rewrite 05: WB layout model, animation, drawing widgets" }
+  "UE06" = @{ unit = "UE06"; task = "UE06_wb_view_renderer.md"; report = "UE06_WB_VIEW_RENDERER.md"; title = "UE rewrite 06: WB tree view/renderer (WBView.swift)" }
+  "UE07" = @{ unit = "UE07"; task = "UE07_frontend_screens.md"; report = "UE07_FRONTEND_SCREENS.md"; title = "UE rewrite 07: front-end boot/title/difficulty screens" }
+  "UE08" = @{ unit = "UE08"; task = "UE08_game_flow.md"; report = "UE08_GAME_FLOW.md"; title = "UE rewrite 08: game flow, overlays, transitions, hooks" }
+  "UE09" = @{ unit = "UE09"; task = "UE09_settings_ui_dialogs.md"; report = "UE09_SETTINGS_UI_DIALOGS.md"; title = "UE rewrite 09: settings UI, choice, help, tips, toast dialogs" }
+  "UE10" = @{ unit = "UE10"; task = "UE10_meta_ui_screens.md"; report = "UE10_META_UI_SCREENS.md"; title = "UE rewrite 10: item/soul/trick/reward/dialogue meta UI" }
+  "UE11" = @{ unit = "UE11"; task = "UE11_match_cards_flowui.md"; report = "UE11_MATCH_CARDS_FLOWUI.md"; title = "UE rewrite 11: match card model and choice/film/coin-flip UI" }
+  "UE12" = @{ unit = "UE12"; task = "UE12_match_world.md"; report = "UE12_MATCH_WORLD.md"; title = "UE rewrite 12: match world scene (MatchWorld.swift)" }
+  "UE13" = @{ unit = "UE13"; task = "UE13_match_ui_core.md"; report = "UE13_MATCH_UI_CORE.md"; title = "UE rewrite 13: match UI core loop A (MatchUI.swift 1-1754)" }
+  "UE14" = @{ unit = "UE14"; task = "UE14_match_ui_flow.md"; report = "UE14_MATCH_UI_FLOW.md"; title = "UE rewrite 14: match UI flow B (MatchUI.swift 1755-3480)" }
+  "UE15" = @{ unit = "UE15"; task = "UE15_script_runtime_event.md"; report = "UE15_SCRIPT_RUNTIME_EVENT.md"; title = "UE rewrite 15: script parser/runtime and event scene" }
+  "UE16" = @{ unit = "UE16"; task = "UE16_endings_credits.md"; report = "UE16_ENDINGS_CREDITS.md"; title = "UE rewrite 16: endings and credits scenes" }
+  "UE17" = @{ unit = "UE17"; task = "UE17_search_scene.md"; report = "UE17_SEARCH_SCENE.md"; title = "UE rewrite 17: search mode types and scene controller" }
+  "UE18" = @{ unit = "UE18"; task = "UE18_search_renderer_hud.md"; report = "UE18_SEARCH_RENDERER_HUD.md"; title = "UE rewrite 18: search renderer, shaders, HUD and view host" }
+  "UE19" = @{ unit = "UE19"; task = "UE19_bar_data_renderer.md"; report = "UE19_BAR_DATA_RENDERER.md"; title = "UE rewrite 19: bar data and scene renderer" }
+  "UE20" = @{ unit = "UE20"; task = "UE20_bar_view_walk_shaders.md"; report = "UE20_BAR_VIEW_WALK_SHADERS.md"; title = "UE rewrite 20: bar shaders, bar view and walk controller" }
 }
 
 $script:AgentInitialTask = @{
-  1 = "G04"
-  2 = "G01"
-  3 = "G07"
-  4 = "G06"
-  5 = "G02"
-  6 = "G10"
-  7 = "G11"
-  8 = "G12"
-  9 = "G13"
-  10 = "G14"
-  11 = "G05"
-  12 = "G08"
-  13 = "G03"
+  1 = "UE01"
+  2 = "UE02"
+  3 = "UE03"
+  4 = "UE04"
+  5 = "UE05"
+  6 = "UE06"
+  7 = "UE07"
+  8 = "UE08"
+  9 = "UE09"
+  10 = "UE10"
+  11 = "UE11"
+  12 = "UE12"
+  13 = "UE13"
+  14 = "UE14"
+  15 = "UE15"
+  16 = "UE16"
+  17 = "UE17"
+  18 = "UE18"
+  19 = "UE19"
+  20 = "UE20"
 }
 
 try { New-Item -ItemType Directory -Force -Path $script:ProgramDataDir, "C:\runner-tools" | Out-Null } catch {}
@@ -266,7 +294,7 @@ function New-OpenCodeSession {
   $body = @{
     location = @{ directory = $script:WorkDir }
     agent = "build"
-    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "high" }
+    model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "max" }
   }
   $r = Invoke-OpenCodeApi -Svc $Svc -Path "/api/session" -Method "Post" -Body $body -TimeoutSec 20
   if (-not $r -or -not $r.data -or -not $r.data.id) { throw "Session create returned no data.id" }
@@ -555,36 +583,59 @@ function Mark-PreexistingEventsHandled {
 
 function Initialize-AgentSession {
   param($Svc, $State)
-  $task = Get-CurrentTask
-  if (-not $task) {
-    $unit = $script:AgentInitialTask[$script:AgentNumber]
-    $task = New-TaskRecord -Unit $unit
-    if (-not $task) { Write-Log "No initial task mapped for agent-$($script:AgentNumber)"; return $false }
+  $desiredUnit = $script:AgentInitialTask[$script:AgentNumber]
+  $wavePath = Join-Path $script:AgentDir "task-wave.txt"
+  $appliedWave = ""
+  if (Test-Path -LiteralPath $wavePath) {
+    try { $appliedWave = (Get-Content -Raw -LiteralPath $wavePath -ErrorAction Stop).Trim() } catch {}
+  }
+  $waveSwitch = ($desiredUnit -and ($appliedWave -ne $script:UeWaveId))
+  $forceFreshSession = $false
+  $promptText = "complete"
+  $task = $null
+  if ($waveSwitch) {
+    $task = New-TaskRecord -Unit $desiredUnit
+    if (-not $task) { Write-Log "No UE wave task mapped for agent-$($script:AgentNumber) (unit=$desiredUnit)"; return $false }
+    Save-TaskQueue -Queue ([string[]]@())
     Save-CurrentTask -Task $task
     [void](Update-TaskMarkdown -Task $task)
-    Write-Log "Assigned initial task to agent-$($script:AgentNumber): $($task.unit) ($($task.title), report=$($task.report))"
+    try { Remove-Item -LiteralPath $script:SessionPath -Force -ErrorAction SilentlyContinue } catch {}
+    $forceFreshSession = $true
+    $promptText = "New task assigned: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in C:\agent-kit, and write the required report $($task.report)."
+    Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #max session."
   } else {
-    [void](Update-TaskMarkdown -Task $task)
-    Write-Log "Loaded existing task for agent-$($script:AgentNumber): $($task.unit) status=$($task.status) assignedAt=$($task.assignedAt)"
+    $task = Get-CurrentTask
+    if (-not $task) {
+      $task = New-TaskRecord -Unit $desiredUnit
+      if (-not $task) { Write-Log "No initial task mapped for agent-$($script:AgentNumber)"; return $false }
+      Save-CurrentTask -Task $task
+      [void](Update-TaskMarkdown -Task $task)
+      Write-Log "Assigned initial task to agent-$($script:AgentNumber): $($task.unit) ($($task.title), report=$($task.report))"
+    } else {
+      [void](Update-TaskMarkdown -Task $task)
+      Write-Log "Loaded existing task for agent-$($script:AgentNumber): $($task.unit) status=$($task.status) assignedAt=$($task.assignedAt)"
+    }
   }
 
   $sid = ""
-  $sess = Read-JsonFile -Path $script:SessionPath
-  if ($sess -and $sess.sessionId) {
-    $candidate = [string]$sess.sessionId
-    if (Test-SessionExists -Svc $Svc -SessionId $candidate) {
-      $sid = $candidate
-      Write-Log "Reusing restored OpenCode session $sid"
-    } else {
-      Write-Log "Restored session $candidate not found; creating a fresh session."
+  if (-not $forceFreshSession) {
+    $sess = Read-JsonFile -Path $script:SessionPath
+    if ($sess -and $sess.sessionId) {
+      $candidate = [string]$sess.sessionId
+      if (Test-SessionExists -Svc $Svc -SessionId $candidate) {
+        $sid = $candidate
+        Write-Log "Reusing restored OpenCode session $sid"
+      } else {
+        Write-Log "Restored session $candidate not found; creating a fresh session."
+      }
     }
   }
   if (-not $sid) {
     try {
       $newSession = New-OpenCodeSession -Svc $Svc
       $sid = [string]$newSession.id
-      Write-Log "Created fresh OpenCode session $sid (model=deepseek-v4.1-flash-free#high, dir=$($script:WorkDir))"
-      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId })
+      Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#max, dir=$($script:WorkDir))"
+      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#max" })
     } catch {
       Write-Log "Session create failed: $($_.Exception.Message)"
       return $false
@@ -594,14 +645,25 @@ function Initialize-AgentSession {
   Mark-PreexistingEventsHandled -Svc $Svc -SessionId $sid -State $State
 
   try {
-    $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text "complete"
-    Write-Log "Sent 'complete' to session $sid (agent-$($script:AgentNumber), unit=$($task.unit))"
+    $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text $promptText
+    if ($waveSwitch) {
+      Write-Log "Sent UE wave prompt to fresh session $sid (agent-$($script:AgentNumber), unit=$($task.unit))"
+    } else {
+      Write-Log "Sent 'complete' to session $sid (agent-$($script:AgentNumber), unit=$($task.unit))"
+    }
   } catch {
-    Write-Log "Sending 'complete' to session $sid failed: $($_.Exception.Message)"
+    Write-Log "Sending prompt to session $sid failed: $($_.Exception.Message)"
     return $false
   }
   $task.sessionId = $sid
   Save-CurrentTask -Task $task
+  if ($waveSwitch) {
+    try {
+      [IO.File]::WriteAllText($wavePath, $script:UeWaveId, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
+    } catch {
+      Write-Log "Could not write task-wave marker: $($_.Exception.Message)"
+    }
+  }
   $script:CurrentSessionId = $sid
   return $true
 }
@@ -813,7 +875,7 @@ if (-not (Test-Path -LiteralPath $script:AgentDir)) {
 }
 
 $state = Load-WatchdogState
-Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#high, run=$($script:Cfg.runId))."
+Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#max, run=$($script:Cfg.runId))."
 
 function Start-OpenCodeServiceTask {
   try {

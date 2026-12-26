@@ -9,7 +9,7 @@ User binding workflow (supersedes all older VPN/duplicate/backup rules):
 
 1. **Always keep 5 concurrent Windows RDP runners (5 CCU):** one `windows-rdp.yml` run per agent number 1–5. Each run joins Tailscale with hostname **`agent-<number>`** (`agent-1` … `agent-5`), never `rdp-<runid>`. Check `rdp-fleet.sh status` (5 `in_progress` runs) and `rdp-fleet.sh ensure 5` after any exit.
 2. **No VPN / OpenVPN / VPN Gate / proxy / public-tunnel logic.** Do not add or use them. Tailscale is the only remote access (RDP 3389 / SSH 22). Work only under `/var/jb`; never persist secrets/tokens in memory/reports/stats/logs.
-3. **Model:** primary `opencode/deepseek-v4.1-flash-free#high` (variant `#high`). Fallback free models use only variants their provider actually exposes: `flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free` (variant-less). Never pass `#high` to those — they fail with `Variant unavailable` (fixed in `agent-kit/action_runner.py` 2026-12-25).
+3. **Model:** primary `opencode/deepseek-v4.1-flash-free#max` (variant `#max`; switched 2026-12-26 for the 20-agent UE rewrite wave). Fallback free models use only variants their provider actually exposes: `flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free` (variant-less). Never pass `#max`/`#high` to those — they fail with `Variant unavailable`.
 4. **UNIQUE TASK OWNERSHIP — NEVER DUPLICATE (binding 2026-12-25 user correction):**
    - Never assign or queue a unit to an agent if **any other agent** is working on it, has it queued, or has already completed its report/unit. That includes Mac verification runs/checkpoints and completed Windows reports.
    - One unit = one owner at a time. No "backup implementer", no "second independent verification" of the same unit while/after another agent did it, no re-queueing completed units.
@@ -46,7 +46,7 @@ Scripts in `/var/jb/var/mobile/.local/share/opencode/files/scripts/`:
 
 - Workspace `C:\agent-kit`: `Sources/`, `native/Sources`, `Resources/{text,wb,data,...}`, `TASK.md`, `.agent/{current-task.json,queue.json,session.json,watchdog-state.json}`, reports in root. Kit docs/skills in `C:\agent-kit\{AGENTS.md,skills,tasks,context}`.
 - Watchdog `C:\runner-tools\quota-recovery.ps1` (scheduled task `OpenCodeAgentWatchdog`), log `C:\ProgramData\opencode\quota-recovery.log`; config `C:\ProgramData\opencode\runner-config.json` (token — never print/copy). OpenCode service creds `C:\Users\RDP\.local\state\opencode\service.json` (never print password).
-- Checkpoint helper `C:\runner-tools\checkpoint.py`; OpenCode API Basic auth `opencode:<password>`; session template `deepseek-v4.1-flash-free`, provider `opencode`, variant `high`, directory `C:\agent-kit`.
+- Checkpoint helper `C:\runner-tools\checkpoint.py`; OpenCode API Basic auth `opencode:<password>`; session template `deepseek-v4.1-flash-free`, provider `opencode`, variant `max`, directory `C:\agent-kit`.
 - Initial/continuation prompts: fresh session gets exactly `complete`; task prompt starts `u agent <n> - new task assigned: Unit <u> - <title>.`; never send progress-file edits to agents.
 
 ## Current unit ownership (v1.2 update; check live state before acting)

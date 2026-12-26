@@ -55,8 +55,9 @@ AGENTS = {
 UNIT_TO_AGENT = {"13": 1, "14": 2, "15": 8, "16": 3, "17": 4, "18": 5, "19": 6, "20": 7}
 
 # Only specify a variant suffix for models whose provider actually exposes it.
-# deepseek-v4.1-flash-free supports #high (the required primary variant). The other free
-# models reject "#high" with "Variant unavailable", so keep them variant-less as fallbacks.
+# deepseek-v4.1-flash-free supports #max (the required primary variant, switched 2026-12-26).
+# The other free models reject "#max"/"#high" with "Variant unavailable", so keep them
+# variant-less as fallbacks.
 FALLBACK_MODELS = ["flint-v1.1-free", "iceman-free", "nemotron-3.5-lightning-free"]
 
 
@@ -272,7 +273,7 @@ def cmd_run(args):
     work = Path(args.workspace).resolve()
     report = args.report
     title = args.title
-    primary = (args.model or "deepseek-v4.1-flash-free#high").strip()
+    primary = (args.model or "deepseek-v4.1-flash-free#max").strip()
     if "/" in primary:
         primary = primary.split("/", 1)[1]
     if not re.fullmatch(r"[A-Za-z0-9._#-]+", primary):
@@ -477,7 +478,7 @@ def main():
     r.add_argument("--workspace", required=True)
     r.add_argument("--title", required=True)
     r.add_argument("--report", required=True)
-    r.add_argument("--model", default="deepseek-v4.1-flash-free#high")
+    r.add_argument("--model", default="deepseek-v4.1-flash-free#max")
     args = ap.parse_args()
     if args.cmd == "prepare":
         return cmd_prepare(args)

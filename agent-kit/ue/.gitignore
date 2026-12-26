@@ -1,0 +1,13 @@
+# UE build intermediates
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.xcworkspace
+*.xcodeproj
+
+# macOS / misc
+.DS_Store
+__pycache__/
