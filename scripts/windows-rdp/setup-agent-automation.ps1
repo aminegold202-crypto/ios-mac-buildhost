@@ -230,6 +230,30 @@ foreach ($cfg in @($programDataCfg, $rdpCfg)) {
 foreach ($cliCfg in @((Join-Path $programDataDir "cli.json"), (Join-Path $cfgDir "cli.json"))) {
   Set-AutoAcceptCliConfig -ConfigPath $cliCfg
 }
+
+# Diagnostic: tiny standalone free-model call as runneradmin on this exact runner
+# VM/IP, before the RDP service is started. Tells IP-level free-limit apart from
+# RDP-profile/service/session issues (timestamped in the workflow log).
+try {
+  $canaryExe = @(
+    "C:\npm\prefix\node_modules\@opencode\cli\bin\opencode.exe",
+    "C:\npm\prefix\opencode.exe"
+  ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if ($canaryExe) {
+    $canaryDir = Join-Path $programDataDir "canary"
+    New-Item -ItemType Directory -Force -Path $canaryDir | Out-Null
+    Push-Location $canaryDir
+    $canaryOut = & $canaryExe run --standalone --model opencode/deepseek-v4.1-flash-free#high "Reply with exactly: SETUP_CANARY_OK" 2>&1 | Out-String
+    Pop-Location
+    $canaryOne = ($canaryOut -replace "\r?\n", " ").Trim()
+    if ($canaryOne.Length -gt 400) { $canaryOne = $canaryOne.Substring(0, 400) }
+    Write-Host "Setup standalone canary: $canaryOne"
+  } else {
+    Write-Host "Setup standalone canary: opencode.exe not found"
+  }
+} catch {
+  Write-Host "Setup standalone canary error: $($_.Exception.Message)"
+}
 if ($rdpSid) {
   try { & icacls.exe $userHome /grant "*${rdpSid}:(OI)(CI)M" /T /Q | Out-Null } catch {}
 }

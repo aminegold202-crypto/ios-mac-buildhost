@@ -19,10 +19,17 @@ jobs:
           function Get-IP { try { return (Invoke-RestMethod -Uri 'https://api.ipify.org?format=json' -TimeoutSec 15).ip } catch { return "ERR: $($_.Exception.Message)" } }
           Write-Host "IP before: $(Get-IP)"
           $msi = "$env:RUNNER_TEMP\warp.msi"
-          try {
-            Invoke-WebRequest -Uri "https://1111-releases.cloudflareclient.com/win/Cloudflare_WARP_Release-x64.msi" -OutFile $msi -TimeoutSec 120 -UseBasicParsing
-            Write-Host "MSI size: $((Get-Item $msi).Length)"
-          } catch { Write-Host "download err: $($_.Exception.Message)" }
+          $urls = @(
+            "https://1111-releases.cloudflareclient.com/windows/Cloudflare_WARP_Release-x64.msi",
+            "https://downloads.cloudflareclient.com/v1/download/windows/version/2026.9.4083.0"
+          )
+          foreach ($u in $urls) {
+            try {
+              Invoke-WebRequest -Uri $u -OutFile $msi -TimeoutSec 120 -UseBasicParsing
+              Write-Host "MSI downloaded from $u size=$((Get-Item $msi).Length)"
+              break
+            } catch { Write-Host "download err ($u): $($_.Exception.Message)" }
+          }
           if (Test-Path $msi) {
             $p = Start-Process msiexec.exe -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart") -PassThru -Wait
             Write-Host "msiexec exit: $($p.ExitCode)"
