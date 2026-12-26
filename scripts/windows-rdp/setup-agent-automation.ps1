@@ -324,15 +324,11 @@ $terminalArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$terminalHelperPath`
 # Public Desktop is visible in every session/profile, including the host-suffixed RDP
 # profile (C:\Users\RDP.runnervm4wwbs) that the scheduler may only create after logon.
 $desktopDirs = @("C:\Users\Public\Desktop")
-$startupDirs = @()
 foreach ($u in @(Get-ChildItem "C:\Users" -Directory -ErrorAction SilentlyContinue)) {
   $desktopDirs += (Join-Path $u.FullName "Desktop")
-  $startupDirs += (Join-Path $u.FullName "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")
 }
 $desktopDirs += (Join-Path $userHome "Desktop")
-$startupDirs += (Join-Path $userHome "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")
 $desktopDirs = @($desktopDirs | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
-$startupDirs = @($startupDirs | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
 
 function Install-TerminalShortcut {
   param([string]$LnkPath)
@@ -356,9 +352,6 @@ function Install-TerminalShortcut {
 
 foreach ($d in $desktopDirs) {
   Install-TerminalShortcut (Join-Path $d "OpenCode Live Agent $AgentNumber.lnk")
-  Install-TerminalShortcut (Join-Path $d "OpenCodeAgentTerminal.lnk")
-}
-foreach ($d in $startupDirs) {
   Install-TerminalShortcut (Join-Path $d "OpenCodeAgentTerminal.lnk")
 }
 
