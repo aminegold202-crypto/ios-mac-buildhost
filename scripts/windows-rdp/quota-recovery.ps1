@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-25-novpn-agent-5ccu"
+$script:WatchdogVersion = "2026-12-25-novpn-agent-5ccu-fix1"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -39,6 +39,11 @@ $script:TaskCatalog = @{
   "F03" = @{ unit = "F03"; task = "F03_matchworld_vfx.md"; report = "F03_MATCHWORLD_VFX.md"; title = "MatchWorld special-effect gating (post-20 follow-up)" }
   "F04" = @{ unit = "F04"; task = "F04_match_gaps.md"; report = "F04_MATCH_GAPS.md"; title = "Match widget gaps audit (post-20 follow-up)" }
   "F05" = @{ unit = "F05"; task = "F05_final_audit_refresh.md"; report = "F05_FINAL_AUDIT_REFRESH.md"; title = "Final audit refresh (post-20 follow-up)" }
+  "F06" = @{ unit = "F06"; task = "F06_pickglass_cancel_fix.md"; report = "F06_PICKGLASS_CANCEL_FIX.md"; title = "MatchUI pickGlass non-cancel outside-tap fix (post-20 follow-up)" }
+  "F07" = @{ unit = "F07"; task = "F07_docs_sync_a.md"; report = "F07_DOCS_SYNC_A.md"; title = "Context docs sync A: SESSION_CONTEXT/status/release notes (post-20 follow-up)" }
+  "F08" = @{ unit = "F08"; task = "F08_docs_sync_b.md"; report = "F08_DOCS_SYNC_B.md"; title = "Context docs sync B: unit plan/evidence ledger (post-20 follow-up)" }
+  "F09" = @{ unit = "F09"; task = "F09_gap_register.md"; report = "F09_GAP_REGISTER.md"; title = "Stub/log-only gap register refresh (post-20 follow-up)" }
+  "F10" = @{ unit = "F10"; task = "F10_text_key_audit.md"; report = "F10_TEXT_KEY_AUDIT.md"; title = "Text key/localization integrity audit (post-20 follow-up)" }
 }
 
 $script:AgentInitialTask = @{
@@ -394,7 +399,11 @@ function Invoke-CheckpointSave {
   if ($task) { $unit = [string]$task.unit }
   for ($attempt = 1; $attempt -le $Retries; $attempt++) {
     try {
-      $out = (& $python $scriptPath save --work $script:WorkDir --agent $script:AgentName --unit $unit --final 2>&1 | Out-String).Trim()
+      # PowerShell 5 drops an empty native-command argument, so omit --unit when unknown.
+      $cliArgs = @($scriptPath, "save", "--work", $script:WorkDir, "--agent", $script:AgentName)
+      if ($unit) { $cliArgs += @("--unit", $unit) }
+      $cliArgs += "--final"
+      $out = (& $python @cliArgs 2>&1 | Out-String).Trim()
       if ($LASTEXITCODE -eq 0) {
         Write-Log "Checkpoint saved ($Reason, attempt $attempt): $out"
         return $true
@@ -639,8 +648,7 @@ function Invoke-TokenLimitShutdown {
 
   $saved = Invoke-CheckpointSave -Reason "token_limit" -Retries 3
   if (-not $saved) {
-    Write-Log "Final checkpoint failed; keeping the runner alive and will retry final checkpoint on next poll."
-    return
+    Write-Log "Final checkpoint failed after retries; dispatching replacement anyway so the limited runner is not left stranded."
   }
 
   [void](Request-ReplacementRun)
