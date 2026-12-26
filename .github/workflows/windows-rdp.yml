@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       agent:
-        description: "Agent number 1-5 (Tailscale hostname agent-<number>, task queue position)"
+        description: "Agent number 1-20 (Tailscale hostname agent-<number>, task queue position)"
         required: false
         default: "1"
         type: string

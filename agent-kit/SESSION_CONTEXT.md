@@ -13,7 +13,7 @@ Snapshot as of **2026-12-25 ~19:30 UTC**. Read this before starting your task.
 - **Canonical IPA (only one):** `/var/jb/tmp/dg/DrunkenGoddess.ipa` (last validated build for
   v1.2 update; U18/U19 evidence reports `U18_DEVICE_BUILD.md`, `U19_IPA_VALIDATION.md`).
 - **Workflow repo:** `aminegold202-crypto/ios-mac-buildhost` (`main`). Active workflows:
-  - `windows-rdp.yml` — Windows RDP agent runners `agent-1`…`agent-5` (Tailscale access only,
+  - `windows-rdp.yml` — Windows RDP agent runners `agent-1`…`agent-20` (Tailscale access only,
     no VPN/proxy/public tunnels). Run name `windows-rdp agent-<n>`; inputs `agent`,
     `username`, `password`. Each run restores its `agent-<n>` checkpoint from release
     `agent-state`, starts the OpenCode service/watchdog, and publishes only addresses.
@@ -104,7 +104,7 @@ Never claim simulator/xcrun evidence from a Windows host; mark it **PENDING MAC*
 - `v12-unit-plan.md` — 20-unit plan with acceptance checks/evidence (status rows partially stale)
 - `status.md` — full project history (Dec 21–25)
 - `evidence-ledger.md` — fidelity evidence ledger (verified/partial/unknown)
-- `agent-orchestration.md` — current no-VPN fleet workflow (agent-1..5, #high, checkpoints)
+- `agent-orchestration.md` — current no-VPN fleet workflow (agent-1..20, #high, checkpoints)
 - `v12-delta-evidence.md`, `v12-inventory.md`, `v12-settings-ui-notes.md`, `u15_audit.md`
 - `release_notes.md` — earlier public release notes (stale)
 - `validate_ipa.sh` — IPA validator used for U19

@@ -14,8 +14,8 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-if ($AgentNumber -lt 1 -or $AgentNumber -gt 5) {
-  throw "AgentNumber must be between 1 and 5 (got $AgentNumber)."
+if ($AgentNumber -lt 1 -or $AgentNumber -gt 20) {
+  throw "AgentNumber must be between 1 and 20 (got $AgentNumber)."
 }
 
 $programDataDir = "C:\ProgramData\opencode"
@@ -436,4 +436,4 @@ Write-Host "Service start task: $startTaskName (registered=$registered, service.
 Write-Host "Watchdog script: $watchdogDest"
 Write-Host "Checkpoint helper: $checkpointDest"
 Write-Host "Visible OpenCode terminal helper: $terminalHelperPath"
-Write-Host "Terminal shortcuts: RDP user Startup + Desktop (OpenCodeAgentTerminal.lnk)"
+Write-Host "Terminal shortcuts: public + every user profile Desktop (OpenCode Live Agent $AgentNumber.lnk, OpenCodeAgentTerminal.lnk) plus RDP logon task $rdpTaskName"

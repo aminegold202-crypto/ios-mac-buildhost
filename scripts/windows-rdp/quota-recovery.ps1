@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-overall-fidelity-g"
+$script:WatchdogVersion = "2026-12-26-overall-fidelity-g20"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -56,6 +56,11 @@ $script:TaskCatalog = @{
   "G06" = @{ unit = "G06"; task = "G06_meta_screens_save.md"; report = "G06_META_SCREENS_SAVE.md"; title = "Overall fidelity: meta/progression screens + faithful save/continue" }
   "G07" = @{ unit = "G07"; task = "G07_match_asset_fidelity.md"; report = "G07_MATCH_ASSET_FIDELITY.md"; title = "Overall fidelity: match/asset fidelity residue" }
   "G08" = @{ unit = "G08"; task = "G08_intro_3d_fidelity.md"; report = "G08_INTRO_3D_FIDELITY.md"; title = "Overall fidelity: 3D intro/bar visual fidelity residue" }
+  "G10" = @{ unit = "G10"; task = "G10_text_localization_fidelity.md"; report = "G10_TEXT_LOCALIZATION_FIDELITY.md"; title = "Overall fidelity: text/localization lookup + typography" }
+  "G11" = @{ unit = "G11"; task = "G11_menu_comics_gallery.md"; report = "G11_MENU_COMICS_GALLERY.md"; title = "Overall fidelity: title/menu/comics gallery + transitions" }
+  "G12" = @{ unit = "G12"; task = "G12_progression_mechanics.md"; report = "G12_PROGRESSION_MECHANICS.md"; title = "Overall fidelity: progression mechanics (difficulty/challenge/rewards/growth)" }
+  "G13" = @{ unit = "G13"; task = "G13_match_hud_fidelity.md"; report = "G13_MATCH_HUD_FIDELITY.md"; title = "Overall fidelity: match HUD 2D layout/animations" }
+  "G14" = @{ unit = "G14"; task = "G14_platform_input_lifecycle.md"; report = "G14_PLATFORM_INPUT_LIFECYCLE.md"; title = "Overall fidelity: platform input/lifecycle/device integration" }
 }
 
 $script:AgentInitialTask = @{
@@ -64,6 +69,11 @@ $script:AgentInitialTask = @{
   3 = "U16"
   4 = "U17"
   5 = "U20"
+  6 = "G10"
+  7 = "G11"
+  8 = "G12"
+  9 = "G13"
+  10 = "G14"
 }
 
 try { New-Item -ItemType Directory -Force -Path $script:ProgramDataDir, "C:\runner-tools" | Out-Null } catch {}

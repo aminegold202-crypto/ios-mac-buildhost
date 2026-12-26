@@ -9,7 +9,7 @@ if ([string]::IsNullOrWhiteSpace($rdpUser)) { $rdpUser = "RDP" }
 if ([string]::IsNullOrWhiteSpace($rdpPass)) { throw "RDP password input is empty." }
 if ([string]::IsNullOrWhiteSpace($agentRaw)) { $agentRaw = "1" }
 $agentNumber = 0
-if (-not [int]::TryParse($agentRaw.Trim(), [ref]$agentNumber) -or $agentNumber -lt 1 -or $agentNumber -gt 5) {
+if (-not [int]::TryParse($agentRaw.Trim(), [ref]$agentNumber) -or $agentNumber -lt 1 -or $agentNumber -gt 20) {
   throw "Agent input must be an integer from 1 to 5 (got '$agentRaw')."
 }
 $agentName = "agent-$agentNumber"
