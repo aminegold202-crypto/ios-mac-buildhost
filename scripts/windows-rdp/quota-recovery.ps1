@@ -44,6 +44,8 @@ $script:TaskCatalog = @{
   "F08" = @{ unit = "F08"; task = "F08_docs_sync_b.md"; report = "F08_DOCS_SYNC_B.md"; title = "Context docs sync B: unit plan/evidence ledger (post-20 follow-up)" }
   "F09" = @{ unit = "F09"; task = "F09_gap_register.md"; report = "F09_GAP_REGISTER.md"; title = "Stub/log-only gap register refresh (post-20 follow-up)" }
   "F10" = @{ unit = "F10"; task = "F10_text_key_audit.md"; report = "F10_TEXT_KEY_AUDIT.md"; title = "Text key/localization integrity audit (post-20 follow-up)" }
+  "F11" = @{ unit = "F11"; task = "F11_match_rules_effects_audit.md"; report = "F11_MATCH_RULES_EFFECTS_AUDIT.md"; title = "Match rules / special-effect coverage audit (post-20 follow-up)" }
+  "F12" = @{ unit = "F12"; task = "F12_gamemenu_wiring_audit.md"; report = "F12_GAMEMENU_WIRING_AUDIT.md"; title = "WB_GameMenu button/pause wiring audit (post-20 follow-up)" }
 }
 
 $script:AgentInitialTask = @{
