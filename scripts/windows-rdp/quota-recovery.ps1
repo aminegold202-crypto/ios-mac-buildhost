@@ -733,6 +733,30 @@ function Invoke-TokenLimitShutdown {
   if ([string]$entry.status -eq "recovered") { return }
 
   if ([string]$entry.status -eq "detected") {
+    # Capture diagnostics into the workspace so they are uploaded with the checkpoint.
+    try {
+      $diagDir = Join-Path $script:AgentDir "diag"
+      New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+      $Event.Message | ConvertTo-Json -Depth 14 | Out-File -LiteralPath (Join-Path $diagDir "limit-message.json") -Encoding utf8
+      $sessMsgs = @(Get-MessageList -Svc $Svc -SessionId $sid -Limit 6)
+      ($sessMsgs | ConvertTo-Json -Depth 14) | Out-File -LiteralPath (Join-Path $diagDir "session-messages.json") -Encoding utf8
+      if (Test-Path -LiteralPath $script:LogPath) { Copy-Item -LiteralPath $script:LogPath -Destination (Join-Path $diagDir "quota-recovery.log") -Force }
+      $rdpCfg = "C:\Users\RDP\.config\opencode\opencode.json"
+      if (Test-Path -LiteralPath $rdpCfg) { Copy-Item -LiteralPath $rdpCfg -Destination (Join-Path $diagDir "rdp-opencode.json") -Force }
+      $rdpCli = "C:\Users\RDP\.config\opencode\cli.json"
+      if (Test-Path -LiteralPath $rdpCli) { Copy-Item -LiteralPath $rdpCli -Destination (Join-Path $diagDir "rdp-cli.json") -Force }
+      $rdpLogs = "C:\Users\RDP\.local\share\opencode\log"
+      if (Test-Path -LiteralPath $rdpLogs) { Copy-Item -Path (Join-Path $rdpLogs "*.log") -Destination (Join-Path $diagDir "rdp-opencode.log") -Force -ErrorAction SilentlyContinue }
+      $svcLog = "C:\ProgramData\opencode\service-start.log"
+      if (Test-Path -LiteralPath $svcLog) { Copy-Item -LiteralPath $svcLog -Destination (Join-Path $diagDir "service-start.log") -Force }
+      $svcInfo = Get-ChildItem -Path "C:\Users\RDP\.local\state\opencode\service.json" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }
+      ($svcInfo | Out-String) | Out-File -LiteralPath (Join-Path $diagDir "service.json.txt") -Encoding utf8
+      $dbInfo = @()
+      foreach ($p in @("C:\Users\RDP\.local\share\opencode\opencode.db", "C:\Users\RDP\.local\share\opencode\opencode.db-wal")) { if (Test-Path -LiteralPath $p) { $fi = Get-Item -LiteralPath $p; $dbInfo += "$($fi.FullName) size=$($fi.Length)" } else { $dbInfo += "$p MISSING" } }
+      ($dbInfo | Out-String) | Out-File -LiteralPath (Join-Path $diagDir "db-info.txt") -Encoding utf8
+    } catch {
+      Write-Log "Diag capture error: $($_.Exception.Message)"
+    }
     # Rule: never delete a session without first sending "complete".
     try {
       $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text "complete"
