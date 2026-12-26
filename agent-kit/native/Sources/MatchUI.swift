@@ -2379,7 +2379,7 @@ final class BattleView: UIView, DGPlatformSuspendable {
         }
         // DGMatch.cpp:508: bCut = bOver && bEndBack; bOnly = bCut && G.challenge && Retry.IsEmpty(); bEndBack = false.
         let bCut = bOver && bEndBack
-        let bOnly = bCut && G.challenge && retry.isEmpty()
+        let bOnly = bCut && G.challenge && retry.isEmpty
         bEndBack = false
         guard let h = hud else { dgLog("Growth: no hud\n"); done(bOver ? 1 : 0); return }
         growthCleanup()
