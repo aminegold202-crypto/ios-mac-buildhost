@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-25-novpn-agent-5ccu-fix1"
+$script:WatchdogVersion = "2026-12-26-overall-fidelity-g"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -48,6 +48,14 @@ $script:TaskCatalog = @{
   "F12" = @{ unit = "F12"; task = "F12_gamemenu_wiring_audit.md"; report = "F12_GAMEMENU_WIRING_AUDIT.md"; title = "WB_GameMenu button/pause wiring audit (post-20 follow-up)" }
   "F13" = @{ unit = "F13"; task = "F13_match_scenario_hooks.md"; report = "F13_MATCH_SCENARIO_HOOKS.md"; title = "U17 match scenario debug-hook matrix (post-20 follow-up)" }
   "F14" = @{ unit = "F14"; task = "F14_match_asset_audit.md"; report = "F14_MATCH_ASSET_AUDIT.md"; title = "Match asset/fallback integrity audit (post-20 follow-up)" }
+  "G01" = @{ unit = "G01"; task = "G01_audio_fidelity.md"; report = "G01_AUDIO_FIDELITY.md"; title = "Overall fidelity: audio engine BGM/SE/voice + settings volumes" }
+  "G02" = @{ unit = "G02"; task = "G02_search_scene.md"; report = "G02_SEARCH_SCENE.md"; title = "Overall fidelity: Search mode 3D scene / player / interaction" }
+  "G03" = @{ unit = "G03"; task = "G03_search_rules_ui.md"; report = "G03_SEARCH_RULES_UI.md"; title = "Overall fidelity: Search rules/UI + match-loop integration" }
+  "G04" = @{ unit = "G04"; task = "G04_event_script_runtime.md"; report = "G04_EVENT_SCRIPT_RUNTIME.md"; title = "Overall fidelity: event-script runtime (DGScript/DGLua) + scripts" }
+  "G05" = @{ unit = "G05"; task = "G05_endings_credits.md"; report = "G05_ENDINGS_CREDITS.md"; title = "Overall fidelity: endings, credits, staff roll + unlock persistence" }
+  "G06" = @{ unit = "G06"; task = "G06_meta_screens_save.md"; report = "G06_META_SCREENS_SAVE.md"; title = "Overall fidelity: meta/progression screens + faithful save/continue" }
+  "G07" = @{ unit = "G07"; task = "G07_match_asset_fidelity.md"; report = "G07_MATCH_ASSET_FIDELITY.md"; title = "Overall fidelity: match/asset fidelity residue" }
+  "G08" = @{ unit = "G08"; task = "G08_intro_3d_fidelity.md"; report = "G08_INTRO_3D_FIDELITY.md"; title = "Overall fidelity: 3D intro/bar visual fidelity residue" }
 }
 
 $script:AgentInitialTask = @{
