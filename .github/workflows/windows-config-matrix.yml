@@ -3,6 +3,15 @@ run-name: "windows-config-matrix isolate instruction/skill/workspace free-limit 
 
 on:
   workflow_dispatch:
+    inputs:
+      username:
+        description: "Windows RDP username"
+        required: false
+        default: RDP
+      password:
+        description: "Windows RDP password"
+        required: false
+        default: "Goddess12!"
 
 permissions:
   contents: read
@@ -34,8 +43,8 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          RDP_USER: RDP
-          RDP_PASSWORD: "Goddess12!"
+          RDP_USER: ${{ inputs.username }}
+          RDP_PASSWORD: ${{ inputs.password }}
         run: pwsh -NoProfile -File scripts/windows-rdp/setup-rdp-user.ps1
       - name: Install agent kit
         shell: pwsh
