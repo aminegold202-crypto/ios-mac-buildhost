@@ -2126,9 +2126,8 @@ final class BattleView: UIView, DGPlatformSuspendable {
                 AudioEngine.shared.scriptPlayBGM("bgm200", fadeIn: 1, fadeOut: 1, keepAfterScript: true)
                 AudioEngine.shared.musicLevel(0.3, duration: 0.3)
                 // CS_EVENT_020_00 + CS_Battle_GameOver lead to AchieveEnding(1) and Growth("", false, true); ending scenes are a native stand-in (state only).
-                G.endings |= 1 << 1
-                G.endings_run |= 1 << 1
-                if !dgProgress.endings.contains(1) { dgProgress.endings.append(1) }
+                // DGScript.cpp:769 AchieveEnding: endings bits, Progress->Endings, challenge unlock for ID >= 10, Sync, Save.
+                progressionAchieveEnding(1)
                 save_run()
                 rules_trace("game_over ending=1")
                 dgLog("Match: game over ending=1 lives=\(G.lives) run_xp=\(G.run_xp) xp=\(G.xp)\n")

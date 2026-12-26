@@ -134,6 +134,8 @@ final class StageVC: UIViewController {
     private var current: AnyObject?
     private var battle: BattleView?
     var difficultyChosen = 0
+    /// DGMenus.cpp:159/163 UDGUI::bChallenge: Continue clears it, Button_Challenge sets it (G12).
+    var challengeRun = false
     var level = 1
     var runner: DialogueRunner?
     /// Strong owner for the current comic host. Without this, `host` (only captured weakly in
@@ -193,6 +195,13 @@ final class StageVC: UIViewController {
                 case "fullcg": self.showFullCG(refuse: step != 1, step: step)
                 case "match": self.startMatch(tutorial: false)
                 case "tutorial": self.startMatch(tutorial: true)
+                case "challenge":
+                    // DGUI.cpp:164 DG_SCREEN=Challenge -> D->NewChallenge(); D->Begin(true).
+                    self.challengeRun = true
+                    native_new_challenge()
+                    self.runPrepared = true
+                    self.level = max(1, G.level)
+                    self.startMatch(tutorial: false)
                 case "intro": self.startIntro()
                 case "settings":
                     self.openSettings()
@@ -404,8 +413,13 @@ final class StageVC: UIViewController {
         current = tree
         // DGMenus.cpp:155 UDGTitle::Ready -> U->BGM("bgm010") (re-entry with same cue keeps playing)
         AudioEngine.shared.playBGM("bgm010", fade: 1)
-        tree.show("Overlay_Challenge", false)
-        tree.show("Button_Challenge", false)
+        // DGMenus.cpp:151 UDGTitle::Ready: Button_Challenge shows once unlocked (ending 10+),
+        // ChallengeNewBadge until the button is first pressed (HitTestInvisible), ChoiceDialogDim while the dialog is open.
+        let challengeUnlocked = progressionChallengeUnlocked()
+        tree.show("Overlay_Challenge", true)
+        tree.show("Button_Challenge", challengeUnlocked)
+        tree.show("ChallengeNewBadge", challengeUnlocked && !progressionChallengeSeen(), 3)
+        tree.show("ChoiceDialogDim", false)
         tree.setText("Version", sysT("SYS_VERSION_000"))
         tree.setText("©Alliance Arts Inc.", sysT("SYS_COPYRIGHT"))
         if let cv = tree.find("©Alliance Arts Inc.") {
@@ -434,13 +448,32 @@ final class StageVC: UIViewController {
         // With a save the initial focus is Continue (UDGTitle::FirstFocus); otherwise it stays on Quit Game like the reference title screen (pink hovered brush).
         if hasSave, let cont = tree.button(named: "Button_Continue") { tree.focus(cont, quiet: true) }
         else if let exitBtn = tree.button(named: "Button_Exit") { tree.focus(exitBtn, quiet: true) }
+        // DGMenus.cpp:158: with a save, confirm UI/SYS_05BTN_TTL_080 before WB_DifficultySelect.
         tree.onClick("Button_NewGame") { [weak self] in
             guard let self = self else { return }
-            self.difficultyChosen = 0
-            self.showDifficulty()
+            if progress_has_save() {
+                self.confirmDialog(message: uiT("SYS_05BTN_TTL_080")) { ok in
+                    if ok { self.showDifficulty() }
+                }
+            } else {
+                self.showDifficulty()
+            }
         }
         tree.onClick("Button_Continue") { [weak self] in
             self?.continueRun()
+        }
+        // DGMenus.cpp:161-177: mark seen + save + hide badge; no challenge under way -> StartGame(false) with bChallenge,
+        // otherwise WB_ChoiseSimple (continue at Wins+1 / new game with confirm that resets RunChallenge).
+        tree.onClick("Button_Challenge") { [weak self, weak tree] in
+            guard let self = self, let tree = tree else { return }
+            progressionMarkChallengeSeen()
+            tree.show("ChallengeNewBadge", false)
+            let wins = progressionChallengeWins()
+            if wins < 0 {
+                self.continueChallenge(reset: false)
+            } else {
+                self.showChallengeChoice(wins: wins, on: tree)
+            }
         }
         tree.onClick("Button_Setting") { [weak self] in self?.openSettings() }
         tree.onClick("Button_Exit") { [weak self] in self?.toast(uiT("SYS_05BTN_TTL_030")) }
@@ -467,26 +500,38 @@ final class StageVC: UIViewController {
         current = tree
         // DGMenus.cpp:460 UDGDifficulty::Ready -> UI()->SE("Opendialog")
         AudioEngine.shared.playSE("Opendialog", ui: true)
-        let lv = GameData.shared.level(1)
-        let hard = GameData.shared.level(1)
-        tree.setText("Text_AlcoholMax", "\(lv.alcoholMax)")
-        tree.setText("Text_LP", "\(lv.lp)")
-        tree.setText("Text_InitialHandCount", "\(lv.handLimit)")
-        tree.setText("Text_HandLimit", "\(hard.handLimit)")
-        tree.setText("Text_CurrentLevel", "10")
-        tree.setText("Text_MaxLevel", "\(GameData.shared.levels.count)")
-        difficultyChosen = 0
-        setCardCheck(tree, card: "Card_Normal", visible: true)
-        setCardCheck(tree, card: "Card_Hard", visible: false)
-        tree.onClick("Card_Normal") { [weak self, weak tree] in
-            self?.difficultyChosen = 0
-            self?.setCardCheck(tree, card: "Card_Normal", visible: true)
-            self?.setCardCheck(tree, card: "Card_Hard", visible: false)
+        // DGMenus.cpp:458-475 UDGDifficulty::Ready / Choose: Sel = Progress->Difficulty; L = LevelAt(TotalXP, Sel);
+        // gauge Init(TotalXP, L, Sel); stats via UDGProgress::Stat for row L (AlcoholMax/LP/TrickCount/HandLimit).
+        let gauge = tree.find("WB_GameOver_Gauge")
+        let apply: (Int) -> Void = { [weak self, weak tree] diff in
+            guard let self = self, let tree = tree else { return }
+            self.difficultyChosen = diff != 0 ? 1 : 0
+            let pv = progressionDifficultyPreview(xp: dgProgress.totalXP, diff: self.difficultyChosen)
+            self.setCardCheck(tree, card: "Card_Normal", visible: pv.difficulty == 0)
+            self.setCardCheck(tree, card: "Card_Hard", visible: pv.difficulty == 1)
+            tree.setText("Text_AlcoholMax", "\(pv.alcoholMax)")
+            tree.setText("Text_LP", "\(pv.lp)")
+            tree.setText("Text_InitialHandCount", "\(pv.trickCount)")
+            tree.setText("Text_HandLimit", "\(pv.handLimit)")
+            tree.setText(gauge, "Text_CurrentXP", "\(pv.gauge.currentXP)")
+            tree.setText(gauge, "Text_NextXP", "\(pv.gauge.nextXP)")
+            tree.setText(gauge, "Text_CurrentLevel", "\(pv.gauge.level)")
+            tree.setText(gauge, "Text_MaxLevel", "\(pv.gauge.maxLevel)")
+            tree.setProp(gauge, "ProgressBar", "Percent", pv.gauge.percent)
         }
-        tree.onClick("Card_Hard") { [weak self, weak tree] in
-            self?.difficultyChosen = 1
-            self?.setCardCheck(tree, card: "Card_Normal", visible: false)
-            self?.setCardCheck(tree, card: "Card_Hard", visible: true)
+        apply(dgProgress.difficulty)
+        // UDGDifficulty::FirstFocus: Card_Hard when Sel else Card_Normal.
+        if let focused = tree.button(named: progressionDifficultyFocusCard(difficultyChosen)) {
+            tree.focus(focused, quiet: true)
+        }
+        tree.onClick("Card_Normal") { apply(0) }
+        tree.onClick("Card_Hard") { apply(1) }
+        // DGMenus.cpp:465: the gauge HelpButton opens UDGTutorial with Help/HELP_060_TITLE + HELP_060_TEXT.
+        if let gauge = gauge, let help = tree.button(in: gauge, named: "HelpButton") {
+            help.onPress = { [weak self] in
+                guard let self = self else { return }
+                self.showTutorialDialog(title: progressionDifficultyHelpTitle(), body: progressionDifficultyHelpBody())
+            }
         }
         if ProcessInfo.processInfo.environment["DG_DEBUG"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -505,6 +550,7 @@ final class StageVC: UIViewController {
             guard let self = self else { return }
             // DGMenus.cpp:196 StartGame(true): SE DoorBell, CS_Title_NewGame lines, 3.05 s later U->Play(true)
             AudioEngine.shared.playSE("DoorBell", ui: true)
+            self.challengeRun = false // DGUI.cpp:495 UDGUI::NewGame: bChallenge = false
             native_new_game(self.difficultyChosen)
             self.runPrepared = true
             self.level = max(1, G.level)
@@ -520,6 +566,7 @@ final class StageVC: UIViewController {
     /// UDGTitle Button_Continue -> StartGame(false) -> UDGUI::Play(false): LoadRun(false); on failure NewGame(Difficulty).
     /// The original door opening + resume point uses the search 3D scene for saves made there; the native run resumes in the match (disclosed stand-in).
     func continueRun() {
+        challengeRun = false // DGMenus.cpp:159 Button_Continue: U->bChallenge = false
         // DGMenus.cpp:196 StartGame(false) -> StopBGM(3); Play() runs CS_Title_Continue (me001, DGMatchSound)
         AudioEngine.shared.stopBGM(fade: 3)
         AudioEngine.shared.playSE("me001", ui: true)
@@ -535,6 +582,105 @@ final class StageVC: UIViewController {
         startMatch(tutorial: false)
     }
 
+    /// DGMenus.cpp:161-177 Button_Challenge -> bChallenge = true; StartGame(false) -> UDGUI::Play(false)
+    /// (DGUI.cpp:293): LoadRun(true); when no RunChallenge exists yet, NewChallenge().
+    /// `reset` is the confirmed "New Game" choice: Progress->RunChallenge.Reset() before starting.
+    func continueChallenge(reset: Bool) {
+        challengeRun = true
+        if reset { progressionResetChallengeRun() }
+        // StartGame(false) -> StopBGM(3), CS_Title_Continue (me001); the door line is skipped by the native continue stand-in.
+        AudioEngine.shared.stopBGM(fade: 3)
+        AudioEngine.shared.playSE("me001", ui: true)
+        var loaded = false
+        progressionPlayChallenge(load: { loaded = load_run(true); return loaded },
+                                 newChallenge: { native_new_challenge() })
+        dgLog("Flow: Challenge start loaded=\(loaded) level=\(G.level) round=\(G.round) wins=\(G.level_wins) p_level=\(G.p_level) coins=\(G.coins)\n")
+        runPrepared = true
+        level = max(1, G.level)
+        startMatch(tutorial: false)
+    }
+
+    /// UDGConfirm (DGMenus.cpp:206-211): WB_Setting_Confirm overlay with MessageText and Yes/No; SE Opendialog.
+    @discardableResult
+    func confirmDialog(message: String, onAnswer: @escaping (Bool) -> Void) -> WBTreeView? {
+        guard let node = WBStore.shared.component("WB_Setting_Confirm") else { onAnswer(true); return nil }
+        AudioEngine.shared.playSE("Opendialog", ui: true)
+        let dlg = WBTreeView(component: node)
+        dlg.frame = stage.bounds
+        dlg.setText("MessageText", message)
+        dlg.onClick("YesButton") { [weak dlg] in
+            dlg?.removeFromSuperview()
+            onAnswer(true)
+        }
+        dlg.onClick("NoButton") { [weak dlg] in
+            dlg?.removeFromSuperview()
+            onAnswer(false)
+        }
+        stage.addSubview(dlg)
+        return dlg
+    }
+
+    /// UDGTutorial (DGMenus.cpp:212-216): WB_TutorialDialog with Text_Title / Text_Body; SE OpenInfoPanel; OkButton closes.
+    @discardableResult
+    func showTutorialDialog(title: String, body: String) -> WBTreeView? {
+        guard let node = WBStore.shared.component("WB_TutorialDialog") else { return nil }
+        AudioEngine.shared.playSE("OpenInfoPanel", ui: true)
+        let dlg = WBTreeView(component: node)
+        dlg.frame = stage.bounds
+        dlg.setText("Text_Title", title)
+        dlg.setText("Text_Body", body)
+        if let ok = dlg.button(named: "OkButton") {
+            ok.onPress = { [weak dlg] in dlg?.removeFromSuperview() }
+            dlg.focus(ok, quiet: true)
+        }
+        stage.addSubview(dlg)
+        return dlg
+    }
+
+    /// DGMenus.cpp:165-176: WB_ChoiseSimple with two WB_ChoiseSimpleButton rows in ChoicePanel.
+    /// Row 0 "Continue Round N": SE DoorBell -> challenge run. Row 1 "New Game": confirm SYS_05BTN_TTL_081,
+    /// Yes resets RunChallenge and starts the challenge over.
+    func showChallengeChoice(wins: Int, on titleTree: WBTreeView) {
+        guard let def = WBStore.shared.screen("WB_ChoiseSimple") else { return }
+        let dlg = WBTreeView(screen: def)
+        dlg.frame = stage.bounds
+        stage.addSubview(dlg)
+        // UDGTitle::Tick1: Show("ChoiceDialogDim", Asking.IsValid() && Asking->IsInViewport(), HitTestInvisible).
+        titleTree.show("ChoiceDialogDim", true, 3)
+        guard let panel = dlg.find("ChoicePanel") else {
+            dlg.removeFromSuperview()
+            titleTree.show("ChoiceDialogDim", false)
+            return
+        }
+        let labels = [progressionChallengeContinueLabel(wins: wins), progressionChallengeNewGameLabel()]
+        for i in 0..<2 {
+            guard let node = WBStore.shared.component("WB_ChoiseSimpleButton") else { continue }
+            // UVerticalBoxSlot::SetPadding(FMargin(0, 8))
+            node.slot = ["Padding": ["Left": 0.0, "Top": 8.0, "Right": 0.0, "Bottom": 8.0]]
+            let row = panel.addDynamicChild(node)
+            dlg.setText(row, "NavText", labels[i])
+            guard let btn = dlg.button(in: row, named: "NavButton") else { continue }
+            btn.soundClick = "ClickButton_Important"
+            btn.soundFocus = "FocusButton"
+            btn.onPress = { [weak self, weak dlg, weak titleTree] in
+                dlg?.removeFromSuperview()
+                titleTree?.show("ChoiceDialogDim", false)
+                guard let self = self else { return }
+                if i == 0 {
+                    AudioEngine.shared.playSE("DoorBell", ui: true)
+                    self.continueChallenge(reset: false)
+                } else {
+                    self.confirmDialog(message: progressionChallengeOverwriteMessage()) { ok in
+                        guard ok else { return }
+                        self.continueChallenge(reset: true)
+                    }
+                }
+            }
+            if i == 0 { dlg.focus(btn, quiet: true) }
+        }
+        dlg.relayout()
+    }
+
     func setCardCheck(_ tree: WBTreeView?, card: String, visible: Bool) {
         guard let tree = tree, let cv = tree.find(card) else { return }
         func rec(_ v: WBNodeView) -> WBNodeView? {
@@ -543,7 +689,8 @@ final class StageVC: UIViewController {
             return nil
         }
         if let ic = rec(cv) {
-            ic.visOverride = visible ? 3 : 1
+            // UDGDifficulty::Choose: SetVisibility(I == D ? HitTestInvisible : Hidden)
+            ic.visOverride = visible ? 3 : 2
             ic.animVis = nil
             ic.setNeedsDisplay()
         }
@@ -1452,9 +1599,14 @@ final class StageVC: UIViewController {
     // MARK: Match
 
     func startMatch(tutorial: Bool = true) {
-        // UDGUI::Play: !bNew -> LoadRun; if there is no run yet, start one for the chosen difficulty.
+        // UDGUI::Play (DGUI.cpp:293): !bNew -> LoadRun(bChallenge); if there is no run yet,
+        // NewChallenge() when bChallenge else NewGame(Progress->Difficulty).
         if !runPrepared {
-            if !load_run(false) { native_new_game(difficultyChosen) }
+            if challengeRun {
+                if !load_run(true) { native_new_challenge() }
+            } else {
+                if !load_run(false) { native_new_game(difficultyChosen) }
+            }
             runPrepared = true
         }
         level = max(1, G.level)
