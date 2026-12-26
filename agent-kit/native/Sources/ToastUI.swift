@@ -11,7 +11,7 @@ import UIKit
 
 final class G06AutoSaveToastController {
     private static var toastSeq = 0
-    private static var live: G06AutoSaveToastController?
+    fileprivate static var live: G06AutoSaveToastController?
 
     let tree: WBTreeView
     weak var host: UIView?

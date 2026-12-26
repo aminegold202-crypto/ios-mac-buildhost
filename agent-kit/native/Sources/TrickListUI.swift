@@ -102,7 +102,8 @@ final class G06TrickListController {
 
     private func tick(_ dt: CGFloat) {
         if isResult { tree.setOpacity(tree.rootView, min(1, CGFloat(tree.age) / 0.2)) }
-        for (i, var g) in grow where g.now != g.to {
+        for (i, g0) in grow where g0.now != g0.to {
+            var g = g0
             let bUp = g.to > g.from
             g.t += min(max(dt, 0), 1 / 30)
             let a = min(1, g.t / (bUp ? 0.14 : 0.09))

@@ -288,8 +288,9 @@ final class G06BlackBeltController {
         tree.setText("TextBlock_38", deathText)
         if let img = tree.find("Image_23") {
             // Background; the only one there is goes without the band: black solid fill, H/VAlign_Fill.
-            img.node.props["Brush"] = ["DrawAs": 3, "ImageType": 1,
-                                       "TintColor": ["SpecifiedColor": [0.0, 0.0, 0.0, 1.0]]]
+            let blackFill: JObj = ["DrawAs": 3, "ImageType": 1,
+                                   "TintColor": ["SpecifiedColor": [0.0, 0.0, 0.0, 1.0]]]
+            img.node.props["Brush"] = blackFill
             if var sl = img.node.slot {
                 sl["HorizontalAlignment"] = 0
                 sl["VerticalAlignment"] = 0
@@ -298,8 +299,9 @@ final class G06BlackBeltController {
             img.setNeedsDisplay()
         }
         if let b = tree.find("TextBlock_38") {
-            b.node.props["Font"] = ["FontObject": "Font_Heading", "Size": 57.0,
-                                    "TypefaceFontName": "Main", "LetterSpacing": 150.0]
+            let headingFont: JObj = ["FontObject": "Font_Heading", "Size": 57.0,
+                                     "TypefaceFontName": "Main", "LetterSpacing": 150.0]
+            b.node.props["Font"] = headingFont
             b.node.props["ColorAndOpacity"] = ["SpecifiedColor": [1.0, 0.0, 0.0, 1.0]]
             b.dynamicText = deathText
             tree.setOpacity(b, 0)
