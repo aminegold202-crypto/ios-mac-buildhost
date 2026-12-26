@@ -78,14 +78,22 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
     private var displayLink: CADisplayLink?
     private var lastTime: CFTimeInterval = 0
 
-    // touch state
-    private var stickTouch: UITouch?
-    private var lookTouch: UITouch?
-    private var remoteStickId: Int?
-    private var remoteLookId: Int?
-    private var stickCenter = CGPoint.zero
-    private var lookLast = CGPoint.zero
-    private let stickRadius: CGFloat = 110
+    // touch state (H05: shared FDGTouch router - top-right menu corner, left 42% walk stick, right look drag, short tap)
+    private let router = DGInputRouter()
+    private var localTouchIds: [ObjectIdentifier: Int] = [:]
+    private var nextTouchId = 1
+    private var lookAccum = SIMD2<Float>(0, 0)
+    private var captureT: CFTimeInterval = 0
+    private var lastTouchLogT: CFTimeInterval = 0
+
+    // H05: pose telemetry + debug env hooks (DG_WALK*)
+    private var lastPoseLogT: CFTimeInterval = 0
+    private var lastLoggedPose = ""
+    private var debugFOV: Float?
+    private var debugSpeedMul: Float?
+    private var autoMode = 0
+    private var autoLogT: Float = 0
+    private let poseLogInterval: CFTimeInterval = 0.1
 
     // MARK: init
 
@@ -158,10 +166,10 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
     override func removeFromSuperview() {
         displayLink?.invalidate()
         displayLink = nil
-        stickTouch = nil
-        lookTouch = nil
-        remoteStickId = nil
-        remoteLookId = nil
+        router.clear()
+        localTouchIds.removeAll()
+        lookAccum = .zero
+        stickVec = .zero
         super.removeFromSuperview()
     }
 
@@ -188,11 +196,24 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
         stickVec = .zero
         padMove = .zero
         padLook = .zero
+        lookAccum = .zero
+        router.clear()
+        localTouchIds.removeAll()
+        nextTouchId = 1
+        debugFOV = nil
+        debugSpeedMul = nil
+        autoMode = 0
+        autoLogT = 0
+        lastLoggedPose = ""
+        lastPoseLogT = 0
+        captureT = CACurrentMediaTime()
         specialEffectOverride = nil
         fovOverride = nil
+        applyDebugEnvHooks()
         stageView?.renderRequest = makeRequest()
         startLink()
-        dgLog("SearchScene: start place=\(place.rawValue) pose=\(pose.loc) yaw=\(pose.yaw) low=\(state.lowMode) win=\(state.searchWin)")
+        maybeLogPose(force: true, tag: "start")
+        dgLog("SearchScene: start place=\(place.rawValue) pose=\(pose.loc) yaw=\(pose.yaw) low=\(state.lowMode) win=\(state.searchWin) fov=\(f0(fovValue)) speed=\(f0(walkSpeedValue)) lookDegPerPt=\(String(format: "%.3f", Settings.shared.lookDegreesPerPoint)) invert=\(f0(Settings.shared.lookInvertFactor)) specialEffect=\(specialEffectsValue ? 1 : 0)")
     }
 
     func stopSearch() {
@@ -209,10 +230,9 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
         stickVec = .zero
         padMove = .zero
         padLook = .zero
-        stickTouch = nil
-        lookTouch = nil
-        remoteStickId = nil
-        remoteLookId = nil
+        lookAccum = .zero
+        router.clear()
+        localTouchIds.removeAll()
         displayLink?.invalidate()
         displayLink = nil
         stageView?.renderRequest = nil
@@ -233,21 +253,37 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
             stickVec = .zero
             padMove = .zero
             padLook = .zero
-            stickTouch = nil
-            lookTouch = nil
-            remoteStickId = nil
-            remoteLookId = nil
+            lookAccum = .zero
+            router.reset()
+        } else {
+            // DGUI.cpp:222/231: re-entering walking stamps CaptureT and clears the mouse accumulator.
+            captureT = CACurrentMediaTime()
+            lookAccum = .zero
+            router.reset()
+            stickVec = .zero
         }
         stageView?.renderRequest = makeRequest()
     }
 
     func setControlEnabled(_ enabled: Bool) {
+        let was = controlEnabled
         controlEnabled = enabled
-        if !enabled {
+        if enabled {
+            if !was {
+                // DGUI.cpp:222/230-231: bCaptured false->true stamps CaptureT and clears Moved;
+                // DGSearch.cpp:67 drops look input for the first .25 s after that.
+                captureT = CACurrentMediaTime()
+                lookAccum = .zero
+                router.reset()
+                stickVec = .zero
+            }
+        } else {
             vel = .zero
             stickVec = .zero
             padMove = .zero
             padLook = .zero
+            lookAccum = .zero
+            router.reset()
             if focus != -1 { setFocus(-1) }
         }
     }
@@ -276,10 +312,133 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
 
     // MARK: settings-derived values (read live)
 
-    private var fovValue: Float { fovOverride ?? Settings.shared.searchFOV }
-    private var walkSpeedValue: Float { Settings.shared.searchWalkSpeed * ownerSpeedMul }
+    private var fovValue: Float { fovOverride ?? debugFOV ?? Settings.shared.searchFOV }
+    private var walkSpeedValue: Float {
+        // DGSearch.cpp:72: MaxWalkSpeed = 280 * clamp(SearchSpeed, 50, 130)/100 * W->Speed.
+        // DG_WALKSPEED (debug hook) replaces the SearchSpeed setting factor, like the opening walk.
+        Settings.searchBaseSpeed * (debugSpeedMul ?? Settings.shared.searchSpeedScale) * ownerSpeedMul
+    }
     private var specialEffectsValue: Bool { specialEffectOverride ?? Settings.shared.specialEffect }
     private var walking: Bool { searchActive && !paused && controlEnabled }
+
+    // MARK: H05 - pose telemetry (simulator /touch verification) + DG_WALK* debug hooks
+
+    private func f1(_ v: Float) -> String { String(format: "%.1f", v) }
+    private func f0(_ v: Float) -> String { String(format: "%.0f", v) }
+
+    private func poseSummary() -> String {
+        "yaw=\(f1(pose.yaw)) pitch=\(f1(pose.pitch)) pos=(\(f1(pose.loc.x)),\(f1(pose.loc.y)),\(f1(pose.loc.z)))"
+    }
+
+    /// Rate-limited pose log so `/touch` drags and movement are observable in dg.log.
+    private func maybeLogPose(force: Bool = false, tag: String = "tick") {
+        let sig = poseSummary()
+        if !force && sig == lastLoggedPose { return }
+        let now = CACurrentMediaTime()
+        if !force && now - lastPoseLogT < poseLogInterval { return }
+        lastPoseLogT = now
+        lastLoggedPose = sig
+        let sens = String(format: "%.3f", Settings.shared.lookDegreesPerPoint)
+        dgLog("SearchScene: pose \(sig) fov=\(f0(fovValue)) speed=\(f0(walkSpeedValue)) lookDegPerPt=\(sens) inv=\(f0(Settings.shared.lookInvertFactor)) tag=\(tag)\n")
+    }
+
+    private func logTouchIgnored(remote: Bool, id: Int, p: CGPoint, phase: String) {
+        let now = CACurrentMediaTime()
+        guard now - lastTouchLogT >= 0.25 else { return }
+        lastTouchLogT = now
+        dgLog("SearchScene: touch \(phase) IGNORED id=\(id) remote=\(remote ? 1 : 0) p=(\(f0(Float(p.x))),\(f0(Float(p.y)))) walking=\(walking ? 1 : 0) active=\(searchActive ? 1 : 0) paused=\(paused ? 1 : 0) control=\(controlEnabled ? 1 : 0)\n")
+    }
+
+    private func logTouchBegan(id: Int, remote: Bool, p: CGPoint, job: DGInputRouter.Job?) {
+        dgLog("SearchScene: touch began id=\(id) remote=\(remote ? 1 : 0) p=(\(f0(Float(p.x))),\(f0(Float(p.y)))) job=\(jobLabel(job)) walking=\(walking ? 1 : 0) bounds=\(f0(Float(bounds.width)))x\(f0(Float(bounds.height)))\n")
+    }
+
+    private func jobLabel(_ j: DGInputRouter.Job?) -> String {
+        switch j {
+        case .some(.walk): return "walk"
+        case .some(.look): return "look"
+        case .some(.menu): return "menu"
+        case .some(.nothing): return "nothing"
+        case .none: return "none"
+        }
+    }
+
+    private func syncStick() { stickVec = router.stick }
+
+    private func queueLook(dx: Float, dy: Float) {
+        guard walking else { return }
+        if dx == 0 && dy == 0 { return }
+        lookAccum.x += dx
+        lookAccum.y += dy
+        consumeLookAccumulator()
+    }
+
+    /// DGTouch.cpp:66-67,76: fingers still down when walking stops belong to nothing (Finger.Job = Nothing).
+    private func resetInputWhileNotWalking() {
+        if !router.fingers.isEmpty || router.stick != .zero || stickVec != .zero || lookAccum != .zero {
+            router.reset()
+            stickVec = .zero
+            lookAccum = .zero
+        }
+    }
+
+    /// DGSearch.cpp:67: `if (U->Captured() && now > CaptureT + .25) L = U->Moved * .07 * Sens; U->Moved = 0;`
+    private func consumeLookAccumulator() {
+        let a = lookAccum
+        lookAccum = .zero
+        if a.x == 0 && a.y == 0 { return }
+        guard CACurrentMediaTime() > captureT + 0.25 else { return }
+        applyLook(dx: a.x, dy: a.y)
+    }
+
+    /// DG_WALKAUTO (same env name as the opening walk, debug-only): scripted slow turn + forward walk
+    /// so a simulator run shows pose changes and rendering without sending /touch events.
+    private func applyAutoHook(_ dt: Float) {
+        guard autoMode != 0 else { return }
+        padLook = SIMD2<Float>(0.02, 0)
+        padMove = SIMD2<Float>(0.6, 0)
+        autoLogT += dt
+        if autoLogT >= 0.5 {
+            autoLogT = 0
+            maybeLogPose(force: true, tag: "auto")
+        }
+    }
+
+    /// DG_WALKFOV / DG_WALKSPEED / DG_WALKPOS / DG_WALKLOOK / DG_WALKAUTO for the search scene.
+    /// Applied after the place pose is set; `DG_WALKPOS` keeps the place's floor Z.
+    private func applyDebugEnvHooks() {
+        let env = ProcessInfo.processInfo.environment
+        if let s = env["DG_WALKFOV"], let v = Float(s) {
+            debugFOV = min(110, max(70, v))
+            dgLog("SearchScene: hook DG_WALKFOV \(s) -> \(f0(debugFOV ?? v))\n")
+        }
+        if let s = env["DG_WALKSPEED"], let v = Float(s) {
+            debugSpeedMul = max(0, v)
+            dgLog("SearchScene: hook DG_WALKSPEED \(s) -> speed \(f0(walkSpeedValue))\n")
+        }
+        if let s = env["DG_WALKAUTO"], let v = Int(s) {
+            autoMode = v
+            dgLog("SearchScene: hook DG_WALKAUTO \(v) (scripted turn+walk sweep)\n")
+        }
+        if let cs = env["DG_WALKPOS"] {
+            let p = cs.split(separator: ",").compactMap { Float($0) }
+            if p.count >= 2 {
+                let yaw = p.count > 2 ? p[2] : pose.yaw
+                let pitch = min(Self.pitchLimit, max(-Self.pitchLimit, p.count > 3 ? p[3] : 0))
+                pose = SearchPose(loc: SIMD3<Float>(p[0], p[1], pose.loc.z), yaw: yaw, pitch: pitch)
+                vel = .zero
+                dgLog("SearchScene: hook DG_WALKPOS \(cs) -> \(poseSummary()) z=place\n")
+            }
+        }
+        if let lk = env["DG_WALKLOOK"] {
+            let p = lk.split(separator: ",").compactMap { Float($0) }
+            if p.count >= 2 {
+                let y0 = pose.yaw, p0 = pose.pitch
+                applyLook(dx: p[0], dy: p[1])
+                dgLog("SearchScene: looktest dx=\(f1(p[0])) dy=\(f1(p[1])) yaw \(f1(y0))->\(f1(pose.yaw)) pitch \(f1(p0))->\(f1(pose.pitch))\n")
+            }
+        }
+    }
 
     // MARK: warp / pose API
 
@@ -349,13 +508,16 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
         padLook = SIMD2<Float>(lookX, lookY)
     }
 
-    /// Mouse / touch drag look in points (dx right, dy down).
-    /// Original: mouse delta * .07 * (Steps[idx] * 3.75); pitch clamps to +/-89 with look invert.
+    /// Mouse / touch drag look in mouse-accumulator points (dx right, dy down; DGTouch.cpp:56 /
+    /// BarWalkController.applyLook). Original DGSearch.cpp:66-69: moved * .07 * (Steps[idx] * 3.75);
+    /// pitch clamps to +/-89 with look invert.
     func applyLook(dx: Float, dy: Float) {
         let sens = Settings.shared.lookDegreesPerPoint
         let inv = Settings.shared.lookInvertFactor
         pose.yaw += dx * sens
         pose.pitch = min(Self.pitchLimit, max(-Self.pitchLimit, pose.pitch - dy * sens * inv))
+        stageView?.renderRequest = makeRequest()
+        maybeLogPose(tag: "look")
     }
 
     // MARK: interaction
@@ -372,6 +534,9 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
         // Examine: guard valid && bControl -> bControl = false; Asked = I (DGSearch.cpp:155).
         controlEnabled = false
         vel = .zero
+        router.reset()
+        stickVec = .zero
+        lookAccum = .zero
         stageView?.renderRequest = makeRequest()
         delegate?.searchScene(self, didExamine: p)
     }
@@ -464,10 +629,13 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
         if !paused {
             sceneTime += dt
             if walking {
+                applyAutoHook(dt)
+                consumeLookAccumulator()
                 applyGamepadLook(dt)
                 stepMovement(dt)
             } else {
                 vel = .zero
+                resetInputWhileNotWalking()
                 if focus != -1 || promptKey != nil { setFocus(-1, enabledPoints: []) }
             }
             // fell out of the level: Put((0,0,95), yaw -90); Last.Z checked after movement
@@ -480,6 +648,7 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
             updateKeyFocusTween(dt)
             updateApproach(dt)
             updateFootsteps(dt)
+            maybeLogPose()
         }
         stageView?.renderRequest = makeRequest()
     }
@@ -609,97 +778,100 @@ final class SearchSceneController: UIView, DGRemoteTouchable, SearchSceneControl
         stageView?.renderRequest = makeRequest()
     }
 
-    // MARK: local touches (left half: virtual stick, right half: drag look)
+    // MARK: local touches (H05: FDGTouch multi-finger router - left 42% walk stick, right drag look,
+    // top-right menu corner, short tap; DGTouch.cpp:39-67)
+
+    private static func remoteKey(_ id: Int) -> Int { -1 - id }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard searchActive, !paused, walking else { return }
+        let now = CACurrentMediaTime()
         for t in touches {
+            let oid = ObjectIdentifier(t)
+            if localTouchIds[oid] != nil { continue }
             let p = t.location(in: self)
-            if p.x < bounds.width * 0.5 {
-                if stickTouch == nil && remoteStickId == nil {
-                    stickTouch = t
-                    stickCenter = p
-                    stickVec = .zero
-                    updateStick(p)
-                }
-            } else if lookTouch == nil && remoteLookId == nil {
-                lookTouch = t
-                lookLast = p
+            guard walking else {
+                logTouchIgnored(remote: false, id: 0, p: p, phase: "began")
+                continue
             }
+            let id = nextTouchId
+            nextTouchId += 1
+            localTouchIds[oid] = id
+            let job = router.down(id: id, point: p, in: bounds.size, now: now)
+            syncStick()
+            logTouchBegan(id: id, remote: false, p: p, job: job)
         }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard searchActive, !paused, walking else { return }
         for t in touches {
-            if let st = stickTouch, t === st {
-                updateStick(t.location(in: self))
-            } else if let lt = lookTouch, t === lt {
-                let p = t.location(in: self)
-                let dx = Float(p.x - lookLast.x), dy = Float(p.y - lookLast.y)
-                lookLast = p
-                applyLook(dx: dx, dy: dy)
+            let p = t.location(in: self)
+            guard let id = localTouchIds[ObjectIdentifier(t)] else {
+                logTouchIgnored(remote: false, id: 0, p: p, phase: "moved")
+                continue
             }
+            let job = router.fingers[id]?.job
+            let res = router.move(id: id, point: p, in: bounds.size)
+            if job == .walk { syncStick() }
+            queueLook(dx: Float(res.lookDelta.x), dy: Float(res.lookDelta.y))
         }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches, cancelled: false) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches, cancelled: true) }
 
-    private func endTouches(_ touches: Set<UITouch>) {
+    private func endTouches(_ touches: Set<UITouch>, cancelled: Bool) {
+        let now = CACurrentMediaTime()
         for t in touches {
-            if let st = stickTouch, t === st {
-                stickTouch = nil
-                stickVec = .zero
-            } else if let lt = lookTouch, t === lt {
-                lookTouch = nil
-            }
+            guard let id = localTouchIds.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+            let res = router.up(id: id, cancelled: cancelled, now: now)
+            syncStick()
+            handleUp(res, remote: false, id: id, p: t.location(in: self))
         }
     }
 
-    private func updateStick(_ p: CGPoint) {
-        let dx = Float(p.x - stickCenter.x), dy = Float(p.y - stickCenter.y)
-        let r = Float(stickRadius)
-        var v = SIMD2<Float>(-dy / r, dx / r) // forward, right
-        let m = simd_length(v)
-        if m > 1 { v = v / m }
-        stickVec = v
-    }
-
-    // MARK: remote touch (live viewer relay: left half = stick, right half = drag look)
+    // MARK: remote touch (live viewer relay: same FDGTouch router; ids mapped to negative keys)
 
     func dgRemoteTouchBegan(id: Int, point p: CGPoint) {
-        guard searchActive, !paused, walking else { return }
-        if p.x < bounds.width * 0.5 {
-            if remoteStickId == nil && stickTouch == nil {
-                remoteStickId = id
-                stickCenter = p
-                stickVec = .zero
-                updateStick(p)
-            }
-        } else if remoteLookId == nil && lookTouch == nil {
-            remoteLookId = id
-            lookLast = p
+        guard walking else {
+            logTouchIgnored(remote: true, id: id, p: p, phase: "began")
+            return
         }
+        let rid = Self.remoteKey(id)
+        if router.fingers[rid] != nil { return }
+        let job = router.down(id: rid, point: p, in: bounds.size)
+        syncStick()
+        logTouchBegan(id: id, remote: true, p: p, job: job)
     }
 
     func dgRemoteTouchMoved(id: Int, point p: CGPoint) {
-        guard searchActive, !paused, walking else { return }
-        if remoteStickId == id {
-            updateStick(p)
-        } else if remoteLookId == id {
-            let dx = Float(p.x - lookLast.x), dy = Float(p.y - lookLast.y)
-            lookLast = p
-            applyLook(dx: dx, dy: dy)
+        let rid = Self.remoteKey(id)
+        guard let job = router.fingers[rid]?.job else {
+            logTouchIgnored(remote: true, id: id, p: p, phase: "moved")
+            return
         }
+        let res = router.move(id: rid, point: p, in: bounds.size)
+        if job == .walk { syncStick() }
+        queueLook(dx: Float(res.lookDelta.x), dy: Float(res.lookDelta.y))
     }
 
     func dgRemoteTouchEnded(id: Int, point p: CGPoint, cancelled: Bool) {
-        if remoteStickId == id {
-            remoteStickId = nil
-            stickVec = .zero
-        } else if remoteLookId == id {
-            remoteLookId = nil
+        let rid = Self.remoteKey(id)
+        let res = router.up(id: rid, cancelled: cancelled)
+        syncStick()
+        handleUp(res, remote: true, id: id, p: p)
+    }
+
+    /// FDGTouch::Up (DGTouch.cpp:63): short tap -> Menu key (WB_GameMenu) or LeftMouseButton (Examine).
+    private func handleUp(_ res: DGInputRouter.UpResult, remote: Bool, id: Int, p: CGPoint) {
+        switch res {
+        case .none:
+            break
+        case .click:
+            dgLog("SearchScene: tap click id=\(id) remote=\(remote ? 1 : 0) focus=\(focus) walking=\(walking ? 1 : 0)\n")
+            confirmInteract()
+        case .menu:
+            dgLog("SearchScene: tap menu id=\(id) remote=\(remote ? 1 : 0) p=(\(f0(Float(p.x))),\(f0(Float(p.y))))\n")
+            delegate?.searchSceneDidTapMenu(self)
         }
     }
 }

@@ -576,6 +576,14 @@ protocol SearchSceneDelegate: AnyObject {
     func searchScene(_ scene: SearchSceneController, didRespawn pose: SearchPose)
     /// Input guide was dropped after the player first moved (`Drop(Guide)`).
     func searchSceneDidMoveGuide(_ scene: SearchSceneController)
+    /// Top-right menu corner short tap (FDGTouch Menu job -> Tab -> `UDGSearchHud::OnBack`, DGSearch.cpp:40).
+    /// G03 opens `WB_GameMenu`; default implementation is a no-op so existing conformers keep compiling.
+    func searchSceneDidTapMenu(_ scene: SearchSceneController)
+}
+
+extension SearchSceneDelegate {
+    /// Default no-op: hosts that do not present the pause menu yet can ignore the menu-corner tap.
+    func searchSceneDidTapMenu(_ scene: SearchSceneController) {}
 }
 
 protocol SearchSceneControlling: AnyObject {
