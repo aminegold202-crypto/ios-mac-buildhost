@@ -23,9 +23,9 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-ue18-max-g32"
+$script:WatchdogVersion = "2026-12-26-ue20-max-g33"
 # Wave id intentionally stays g31: existing agents 1-13 checkpoints carry this marker.
-# Changing it would force a wave switch/reset on restart; new agents 14-18 have no marker
+# Changing it would force a wave switch/reset on restart; new agents 14-20 have no marker
 # and therefore switch immediately to their AgentInitialTask entries.
 $script:UeWaveId = "ue13-high-2026-12-26-g31"
 $script:PollSeconds = 8
@@ -102,6 +102,8 @@ $script:TaskCatalog = @{
   "UE23" = @{ unit = "UE23"; task = "UE23_debug_hooks_selftest.md"; report = "UE23_DEBUG_HOOKS_SELFTEST.md"; title = "UE rewrite 23: DG_* debug hooks, console variables and self-test registry" }
   "UE24" = @{ unit = "UE24"; task = "UE24_static_verification_harness.md"; report = "UE24_STATIC_VERIFICATION_HARNESS.md"; title = "UE rewrite 24: static verification harness for all UE rewrite units" }
   "UE25" = @{ unit = "UE25"; task = "UE25_asset_reference_registry.md"; report = "UE25_ASSET_REFERENCE_REGISTRY.md"; title = "UE rewrite 25: asset reference registry and PENDING ASSET gap ledger" }
+  "UE26" = @{ unit = "UE26"; task = "UE26_integration_review.md"; report = "UE26_INTEGRATION_REVIEW.md"; title = "UE rewrite 26: independent cross-module integration review and API contract audit" }
+  "UE27" = @{ unit = "UE27"; task = "UE27_debug_selftest_audit.md"; report = "UE27_DEBUG_SELFTEST_AUDIT.md"; title = "UE rewrite 27: debug hook, self-test and diagnostic readiness audit" }
 }
 
 $script:AgentInitialTask = @{
@@ -123,13 +125,15 @@ $script:AgentInitialTask = @{
   16 = "UE23"
   17 = "UE24"
   18 = "UE25"
+  19 = "UE26"
+  20 = "UE27"
 }
 
-# Proven method extended to 18 agents: agents 1-13 take UE01-UE13 as primary
+# Proven method extended to 20 agents: agents 1-13 take UE01-UE13 as primary
 # tasks; seven of them pick up UE14-UE20 as queued second tasks after completing
-# their primary task; agents 14-18 take the new UE21-UE25 cross-cutting tasks
+# their primary task; agents 14-18 take the UE21-UE25 cross-cutting tasks
 # (iOS build config, data staging, debug hooks, verification harness, asset
-# registry) as their primary tasks.
+# registry); agents 19-20 take UE26-UE27 review/debug audit tasks as primaries.
 $script:AgentFollowupQueue = @{
   1 = @("UE20")
   2 = @("UE15")

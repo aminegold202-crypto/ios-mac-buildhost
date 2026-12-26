@@ -1,4 +1,4 @@
-# UE 5.8 rewrite contract — 18-agent `#max` wave (2026-12-26; 25 UE tasks)
+# UE 5.8 rewrite contract — 20-agent `#max` wave (2026-12-26; 27 UE tasks)
 
 This folder is the Unreal Engine 5.8.4 iOS project skeleton for the Drunken Goddess
 Reflux rewrite (`DrunkenGoddessUE`, module `DrunkenGoddessUE`, bundle
@@ -7,16 +7,18 @@ Reflux rewrite (`DrunkenGoddessUE`, module `DrunkenGoddessUE`, bundle
 ## What this wave is
 
 The native iPhone port (`C:\agent-kit\Sources\*.swift`, 49 files, 27,755 lines) is the
-current working implementation. Your task (`C:\agent-kit\TASK.md`, unit `UE01`–`UE25`)
+current working implementation. Your task (`C:\agent-kit\TASK.md`, unit `UE01`–`UE27`)
 rewrites an assigned slice of that Swift source into **Unreal Engine 5.8 C++** for iOS
 and verifies every constant, formula, table, identifier, string and layout against the
 **original game** data and evidence, so mistakes do not enter the UE code.
 
-The wave uses the proven **18-agent** setup (`agent-1`…`agent-18`, model `#max`):
+The wave uses the proven **20-agent** setup (`agent-1`…`agent-20`, model `#max`):
 `UE01`–`UE13` are primary tasks; `UE14`–`UE20` are queued second tasks handled by
 agents 1, 2, 3, 5, 10, 11 and 12 after their primary tasks complete; agents 14–18
 take the cross-cutting tasks `UE21`–`UE25` (iOS build/config, data staging, debug
-hooks, static verification harness, asset reference registry).
+hooks, static verification harness, asset reference registry); agents 19–20 take
+independent review/debug audit tasks `UE26`–`UE27` (cross-module integration/API
+contract review; debug hook and self-test readiness audit).
 
 - This is a **source rewrite**, not a report-only audit: write complete UE C++ files.
 - Read `ORIGINAL_GAME_REFERENCE.md`, `C:\agent-kit\AGENTS.md`, `C:\agent-kit\SESSION_CONTEXT.md` and your task file before starting.
