@@ -23,8 +23,8 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-ue20-max-g27"
-$script:UeWaveId = "ue20-max-2026-12-26-g27"
+$script:WatchdogVersion = "2026-12-26-ue13-high-g28"
+$script:UeWaveId = "ue13-high-2026-12-26-g28"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -110,13 +110,19 @@ $script:AgentInitialTask = @{
   11 = "UE11"
   12 = "UE12"
   13 = "UE13"
-  14 = "UE14"
-  15 = "UE15"
-  16 = "UE16"
-  17 = "UE17"
-  18 = "UE18"
-  19 = "UE19"
-  20 = "UE20"
+}
+
+# Proven 13-agent method: agents 1-13 take UE01-UE13 as primary tasks; seven of
+# them pick up the remaining UE tasks as queued second tasks after completing
+# their primary task (balanced by Swift source size).
+$script:AgentFollowupQueue = @{
+  1 = @("UE20")
+  2 = @("UE15")
+  3 = @("UE16")
+  5 = @("UE18")
+  10 = @("UE14")
+  11 = @("UE17")
+  12 = @("UE19")
 }
 
 try { New-Item -ItemType Directory -Force -Path $script:ProgramDataDir, "C:\runner-tools" | Out-Null } catch {}
@@ -597,13 +603,15 @@ function Initialize-AgentSession {
   if ($waveSwitch) {
     $task = New-TaskRecord -Unit $desiredUnit
     if (-not $task) { Write-Log "No UE wave task mapped for agent-$($script:AgentNumber) (unit=$desiredUnit)"; return $false }
-    Save-TaskQueue -Queue ([string[]]@())
+    $followups = @()
+    if ($script:AgentFollowupQueue.ContainsKey($script:AgentNumber)) { $followups = @($script:AgentFollowupQueue[$script:AgentNumber]) }
+    Save-TaskQueue -Queue ([string[]]$followups)
     Save-CurrentTask -Task $task
     [void](Update-TaskMarkdown -Task $task)
     try { Remove-Item -LiteralPath $script:SessionPath -Force -ErrorAction SilentlyContinue } catch {}
     $forceFreshSession = $true
     $promptText = "New task assigned: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in C:\agent-kit, and write the required report $($task.report)."
-    Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #max session."
+    Write-Log "UE wave $($script:UeWaveId): assigned $($task.unit) to agent-$($script:AgentNumber) ($($task.title), report=$($task.report)); cleared old queue and session binding; forcing fresh #high session; followup_queue=$($followups -join ',')."
   } else {
     $task = Get-CurrentTask
     if (-not $task) {
@@ -637,8 +645,8 @@ function Initialize-AgentSession {
       $newSession = New-OpenCodeSession -Svc $Svc
       $sid = [string]$newSession.id
       $createdFresh = $true
-      Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#max, dir=$($script:WorkDir))"
-      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#max" })
+      Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#high, dir=$($script:WorkDir))"
+      [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#high" })
     } catch {
       Write-Log "Session create failed: $($_.Exception.Message)"
       return $false
@@ -942,7 +950,7 @@ if (Test-Path -LiteralPath $script:ShutdownRequestPath) {
   }
 }
 $state = Load-WatchdogState
-Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#max, run=$($script:Cfg.runId))."
+Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#high, run=$($script:Cfg.runId))."
 
 function Start-OpenCodeServiceTask {
   try {

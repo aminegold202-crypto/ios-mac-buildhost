@@ -1,8 +1,8 @@
 # Task UE19 — UE rewrite 19: bar data and scene renderer
 
-- **Unit:** UE19 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
-- **Owner:** agent-19. **Report file:** `UE19_BAR_DATA_RENDERER.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Unit:** UE19 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
+- **Owner:** agent-12 (queued second task after primary UE12). **Report file:** `UE19_BAR_DATA_RENDERER.md` (workspace root `C:\agent-kit`).
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
 - **Assigned Swift sources (read-only):** `Sources/BarData.swift` (548 lines), `Sources/BarRenderer.swift` (1576 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGBarData.h`, `DGBarData.cpp`, `DGBarRenderer.h`, `DGBarRenderer.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

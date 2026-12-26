@@ -1,8 +1,8 @@
 # Task UE01 — UE rewrite 01: core data, tables, localization
 
-- **Unit:** UE01 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
+- **Unit:** UE01 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-1. **Report file:** `UE01_CORE_DATA_LOCALIZATION.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
 - **Assigned Swift sources (read-only):** `Sources/Core.swift` (279 lines), `Sources/GameData.swift` (422 lines), `Sources/Localization.swift` (138 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGCore.h`, `DGCore.cpp`, `DGData.h`, `DGData.cpp`, `DGLocalization.h`, `DGLocalization.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

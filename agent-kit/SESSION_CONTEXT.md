@@ -1,14 +1,15 @@
 # Session context — Drunken Goddess native iPhone port (v1.2 update)
 
-Snapshot as of **2026-12-26 ~11:30 UTC** (UE rewrite wave added). Read this before starting your task.
+Snapshot as of **2026-12-26 14:10 UTC** (UE rewrite wave active; proven 13-agent method). Read this before starting your task.
 
-## ACTIVE WAVE: 20-agent Unreal Engine 5.8 rewrite (2026-12-26, model `#max`)
-- User directive (2026-12-26): switch all Windows RDP agents to model variant **`#max`** and give all **20 agents** (`agent-1`…`agent-20`) UE rewrite tasks, changing the port source code to **Unreal Engine 5.8 C++ for iOS** and comparing every step against the original game so errors do not enter the UE code.
-- Units **`UE01`–`UE20`** (task files `tasks/UE01_*.md`…`tasks/UE20_*.md`, catalogued in `quota-recovery.ps1` `TaskCatalog`; `AgentInitialTask` maps agent N→`UE<N>`). Each task rewrites an assigned slice of the 49 native `Sources/*.swift` files into UE C++ under `ue/Source/DrunkenGoddessUE/` (target files listed in the task) plus a `UE##_*.md` report in `C:\agent-kit`.
+## ACTIVE WAVE: 13-agent Unreal Engine 5.8 rewrite (2026-12-26, model `#high`)
+- User directive (2026-12-26): rewrite the native port source into **Unreal Engine 5.8 C++ for iOS**, comparing every constant/formula/table/layout against the original game. After the earlier 20-runner max-variant dispatch hit provider free-limit 429s, the user directed using the **13-agent method that worked before**: only `agent-1`…`agent-13`, model variant **`#high`**, same Windows RDP fleet/watchdog flow (plus the verified real-profile + OpenCode DB checkpoint fixes).
+- Units **`UE01`–`UE20`** (task files `tasks/UE01_*.md`…`tasks/UE20_*.md`, catalogued in `quota-recovery.ps1` `TaskCatalog`). `AgentInitialTask` maps agents 1–13 → `UE01`–`UE13` as primary tasks. `AgentFollowupQueue` queues the remaining tasks as second tasks: agent-10→`UE14`, agent-2→`UE15`, agent-3→`UE16`, agent-11→`UE17`, agent-5→`UE18`, agent-12→`UE19`, agent-1→`UE20`.
+- Each task rewrites its assigned slice of the 49 native `Sources/*.swift` files into UE C++ under `ue/Source/DrunkenGoddessUE/` (target files listed in the task) plus a `UE##_*.md` report in `C:\agent-kit`.
 - Workspace layout on Windows: `C:\agent-kit\ue\` (UE 5.8.4 iOS skeleton from repo `ue/`, plus `README_UE_REWRITE.md` and `ORIGINAL_GAME_REFERENCE.md`), `Sources\` (native Swift reference — read-only in this wave), `Resources\data` (266 JSONs), `Resources\text` (17 tables), `Resources\wb` (99 screens), `reference\bar-json` (5 decoded original bar scene dumps), `context/*.md` evidence.
 - Original-game comparison is mandatory in every report (`Swift file:line | UE file:line | original evidence file+key/value | match / fixed / disclosure`). `reference/reflux-player/**` is a third-party port and MUST NOT be opened or copied.
 - Windows RDP has no Xcode/Swift/UE engine: static verification only; compile/UBT/simulator/device/visual parity is `PENDING MAC` / `PENDING UE BUILD`. Missing audio/movie/texture assets are `PENDING ASSET` (never fabricated).
-- Wave switch mechanics: on the first run after this dispatch the watchdog sees no `ue20-max-2026-12-26-g27` marker in `.agent/task-wave.txt`, replaces the old G/H task with the agent's UE unit, clears the old queue, forces a fresh `#max` OpenCode session, and prompts the new task. Later restores of the new checkpoint resume the UE task/session normally.
+- Wave switch mechanics: on the first run after this dispatch the watchdog sees no `ue13-high-2026-12-26-g28` marker in `.agent/task-wave.txt`, replaces the old task with the agent's UE primary unit (and seeds the follow-up queue for agents 1, 2, 3, 5, 10, 11, 12), forces a fresh `#high` OpenCode session, and prompts the new task. Later restores of the new checkpoint resume the UE task/session normally.
 - G/H wave status remains history: 12/13 G packages + H02–H12 merged, G03 in progress, interim IPA delivered. `task2.txt` tracks this UE wave (not task4 X/20); `overall.txt` stays 45%.
 
 ## Project snapshot
@@ -22,7 +23,7 @@ Snapshot as of **2026-12-26 ~11:30 UTC** (UE rewrite wave added). Read this befo
 - **Canonical IPA (only one):** `/var/jb/tmp/dg/DrunkenGoddess.ipa` (last validated build for
   v1.2 update; U18/U19 evidence reports `U18_DEVICE_BUILD.md`, `U19_IPA_VALIDATION.md`).
 - **Workflow repo:** `aminegold202-crypto/ios-mac-buildhost` (`main`). Active workflows:
-  - `windows-rdp.yml` — Windows RDP agent runners `agent-1`…`agent-20` (Tailscale access only,
+  - `windows-rdp.yml` — Windows RDP agent runners `agent-1`…`agent-20` supported; 13 active in this wave (Tailscale access only,
     no VPN/proxy/public tunnels). Run name `windows-rdp agent-<n>`; inputs `agent`,
     `username`, `password`. Each run restores its `agent-<n>` checkpoint from release
     `agent-state`, starts the OpenCode service/watchdog, and publishes only addresses.
@@ -38,7 +39,7 @@ Snapshot as of **2026-12-26 ~11:30 UTC** (UE rewrite wave added). Read this befo
   static evidence, not accepted units until Mac compile/simulator/device evidence passes.
 - **Agent workspace on Windows RDP:** `C:\agent-kit` (kit + staged `Sources/`, `Resources/text|wb|data`,
   `Info.plist`, `build.sh`, `package.sh`). Reports go in `C:\agent-kit\<REPORT>.md`.
-- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#max` (variant `#max` everywhere; switched 2026-12-26 for the 20-agent UE rewrite wave). Fallbacks stay variant-less: `flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free`.
+- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#high` (variant `#high` everywhere; proven working config for the 13-agent fleet). Fallbacks: `flint-v1.1-free#high`, `iceman-free#high`, `nemotron-3.5-lightning-free#high`, `deepseek-v4.1-flash-free#high`.
 - **Progress files (main agent only):**
   - `/var/jb/var/mobile/task4.txt` = `80% - 16/20 units done (U1-U13,U15,U18,U19); U14,U16,U17,U20 pending` (main-agent state; not editable from agents)
   - `/var/jb/var/mobile/fuction.txt` = current +5% step sub-progress; `/var/jb/var/mobile/overall.txt` = 25% (untouched).
@@ -111,8 +112,8 @@ Never claim simulator/xcrun evidence from a Windows host; mark it **PENDING MAC*
 - `v12-unit-plan.md` — 20-unit plan with acceptance checks/evidence (status rows partially stale)
 - `status.md` — full project history (Dec 21–25)
 - `evidence-ledger.md` — fidelity evidence ledger (verified/partial/unknown)
-- `agent-orchestration.md` — no-VPN fleet workflow (agent-1..20, #max, checkpoints)
-- `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md` — 20-agent UE 5.8 rewrite contract and original-game data map (tasks `UE01`–`UE20` in `tasks/`)
+- `agent-orchestration.md` — no-VPN fleet workflow (13 active agents agent-1..13, #high, checkpoints)
+- `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md` — 13-agent UE 5.8 rewrite contract (20 tasks `UE01`–`UE20`) and original-game data map
 - `v12-delta-evidence.md`, `v12-inventory.md`, `v12-settings-ui-notes.md`, `u15_audit.md`
 - `release_notes.md` — earlier public release notes (stale)
 - `validate_ipa.sh` — IPA validator used for U19

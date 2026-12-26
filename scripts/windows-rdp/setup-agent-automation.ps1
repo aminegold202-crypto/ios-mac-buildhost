@@ -125,7 +125,7 @@ $config = [ordered]@{
   checkpointStateDir = [string]$checkpointStateDir
   opencodeDb = (Join-Path $shareDir "opencode.db")
   downloadsDir = [string]$downloadsDir
-  model = "opencode/deepseek-v4.1-flash-free#max"
+  model = "opencode/deepseek-v4.1-flash-free#high"
 }
 $json = $config | ConvertTo-Json -Depth 5
 [IO.File]::WriteAllText($configPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -157,7 +157,7 @@ function Set-FullOpenCodePermissions {
   if (-not $doc.PSObject.Properties['$schema']) {
     Set-Prop $doc '$schema' 'https://opencode.ai/config.json'
   }
-  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#max'
+  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#high'
   $rules = @(
     [pscustomobject]@{ action = "*"; resource = "*"; effect = "allow" },
     [pscustomobject]@{ action = "read"; resource = "*"; effect = "allow" },
@@ -178,7 +178,7 @@ function Set-FullOpenCodePermissions {
     $agentObj = $null
     if ($agents.PSObject.Properties[$agentName] -and $agents.$agentName) { $agentObj = $agents.$agentName }
     else { $agentObj = New-Object psobject; Set-Prop $agents $agentName $agentObj }
-    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#max'
+    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#high'
   }
   $out = $doc | ConvertTo-Json -Depth 100
   [IO.File]::WriteAllText($ConfigPath, $out, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -432,7 +432,7 @@ for ($i = 0; $i -lt 45; $i++) {
 
 Write-Host "Agent number: $AgentNumber (agent-$AgentNumber)"
 Write-Host "RDP profile: $userHome"
-Write-Host "Model variant: opencode/deepseek-v4.1-flash-free#max"
+Write-Host "Model variant: opencode/deepseek-v4.1-flash-free#high"
 Write-Host "Legacy VPN automation removed; no-VPN watchdog installed and started (scheduled task $taskName)."
 Write-Host "Service start task: $startTaskName (registered=$registered, service.json=$svcReady)"
 Write-Host "Watchdog script: $watchdogDest"

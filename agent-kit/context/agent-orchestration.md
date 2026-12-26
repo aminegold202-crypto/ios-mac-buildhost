@@ -5,7 +5,7 @@ User binding workflow (supersedes all VPN/OpenVPN/proxy/public-tunnel rules):
 - Run **5 concurrent `windows-rdp.yml` GitHub Actions runs**, one per agent number 1–5.
   Each run's run-name is `windows-rdp agent-<n>` and its Tailscale hostname is `agent-<n>`
   (not `rdp-<runid>`). Tailscale is the only remote access path; no VPN/proxy/public tunnel.
-- Model variant is `#max` everywhere (`opencode/deepseek-v4.1-flash-free#max`) for the 20-agent UE rewrite wave (switched 2026-12-26). Fallback free models (`flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free`) stay variant-less. UE wave units are `UE01`–`UE20`; `rdp-fleet.sh ensure 20` keeps 20 runners active.
+- Model variant is `#high` everywhere (`opencode/deepseek-v4.1-flash-free#high`) for the proven 13-agent UE rewrite wave (agents 1–13; 20 UE tasks, 7 queued second tasks). Fallback free models (`flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free`) stay variant-less. UE wave units are `UE01`–`UE20`; `rdp-fleet.sh ensure 13` keeps 13 runners active (agents 1–13; 7 take queued second UE tasks).
 - Every agent gets a task; on completion the watchdog assigns the next unit from
   `C:\agent-kit\.agent\queue.json` (the main agent sets it with `rdp-fleet.sh queue <n> U14,U16`,
   and should keep every agent supplied so no RDP stays idle). Fresh or recovered sessions always

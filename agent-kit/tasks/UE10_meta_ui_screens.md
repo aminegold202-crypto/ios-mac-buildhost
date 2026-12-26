@@ -1,8 +1,8 @@
 # Task UE10 — UE rewrite 10: item/soul/trick/reward/dialogue meta UI
 
-- **Unit:** UE10 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
+- **Unit:** UE10 (13-agent UE rewrite wave, model `#high`; 20 UE tasks across 13 agents; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-10. **Report file:** `UE10_META_UI_SCREENS.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
 - **Assigned Swift sources (read-only):** `Sources/ItemRewardUI.swift` (149 lines), `Sources/RewardAcceptUI.swift` (68 lines), `Sources/SoulResultUI.swift` (236 lines), `Sources/TrickListUI.swift` (247 lines), `Sources/DialogueUI.swift` (206 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGItemRewardUI.h`, `DGItemRewardUI.cpp`, `DGRewardAcceptUI.h`, `DGRewardAcceptUI.cpp`, `DGSoulResultUI.h`, `DGSoulResultUI.cpp`, `DGTrickListUI.h`, `DGTrickListUI.cpp`, `DGDialogueUI.h`, `DGDialogueUI.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.
