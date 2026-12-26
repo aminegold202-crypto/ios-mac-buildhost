@@ -94,7 +94,8 @@ final class G06TrickListController {
             let focused = (btn === b)
             let want: CGFloat = focused ? 1.1 : 1
             guard grow[i - 1]?.to != want else { continue }
-            grow[i - 1]?.from = grow[i - 1]?.now ?? 1
+            let prevNow = grow[i - 1]?.now ?? 1
+            grow[i - 1]?.from = prevNow
             grow[i - 1]?.to = want
             grow[i - 1]?.t = 0
         }
