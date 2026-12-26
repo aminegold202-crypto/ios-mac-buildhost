@@ -56,7 +56,7 @@ function Copy-TreeMirror {
 foreach ($oldTask in @("VPNGateAuto", "OpenCodeQuotaRecovery", "OpenCodeServiceRestart")) {
   try { Unregister-ScheduledTask -TaskName $oldTask -Confirm:$false -ErrorAction SilentlyContinue | Out-Null } catch {}
 }
-foreach ($stale in @("vpngate-pool.json", "vpngate.ovpn", "rdp-tunnel-ip.txt", "quota-recovery-state.json")) {
+foreach ($stale in @("vpngate-pool.json", "vpngate.ovpn", "rdp-tunnel-ip.txt", "quota-recovery-state.json", "shutdown-request.json")) {
   try { Remove-Item -Force -LiteralPath (Join-Path $programDataDir $stale) -ErrorAction SilentlyContinue } catch {}
 }
 foreach ($staleProgramData in @("C:\ProgramData\vpngate.ovpn", "C:\ProgramData\vpngate-openvpn.log")) {

@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-ue20-max"
+$script:WatchdogVersion = "2026-12-26-ue20-max-g24"
 $script:UeWaveId = "ue20-max-2026-12-26"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
@@ -206,6 +206,7 @@ function Load-WatchdogState {
     if (-not $state.ContainsKey($key) -or -not ($state[$key] -is [System.Collections.IDictionary])) { $state[$key] = @{} }
   }
   if (-not $state.ContainsKey("shutdownRequested")) { $state["shutdownRequested"] = $false }
+  if (-not $state.ContainsKey("replacementTimes") -or -not ($state["replacementTimes"] -is [System.Collections.IEnumerable]) -or ($state["replacementTimes"] -is [string])) { $state["replacementTimes"] = @() }
   return $state
 }
 
@@ -618,6 +619,7 @@ function Initialize-AgentSession {
   }
 
   $sid = ""
+  $createdFresh = $false
   if (-not $forceFreshSession) {
     $sess = Read-JsonFile -Path $script:SessionPath
     if ($sess -and $sess.sessionId) {
@@ -634,6 +636,7 @@ function Initialize-AgentSession {
     try {
       $newSession = New-OpenCodeSession -Svc $Svc
       $sid = [string]$newSession.id
+      $createdFresh = $true
       Write-Log "Created fresh OpenCode session $sid (model=opencode/deepseek-v4.1-flash-free#max, dir=$($script:WorkDir))"
       [void](Write-JsonFile -Path $script:SessionPath -Object @{ sessionId = $sid; createdAt = (Get-Date).ToUniversalTime().ToString("o"); runId = [string]$script:Cfg.runId; model = "opencode/deepseek-v4.1-flash-free#max" })
     } catch {
@@ -644,10 +647,18 @@ function Initialize-AgentSession {
 
   Mark-PreexistingEventsHandled -Svc $Svc -SessionId $sid -State $State
 
+  # A fresh session has no conversation history, so it must receive the real task
+  # prompt even when the wave marker already matches (restored checkpoints keep
+  # .agent/session.json but the runner's OpenCode DB is empty).
+  $sendTaskPrompt = ($waveSwitch -or $createdFresh)
+  $outgoingPrompt = $promptText
+  if ($createdFresh -and -not $waveSwitch) {
+    $outgoingPrompt = "Task: unit $($task.unit) - $($task.title). Read TASK.md first, follow AGENTS.md and ue/README_UE_REWRITE.md, complete the task in C:\agent-kit, and write the required report $($task.report)."
+  }
   try {
-    $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text $promptText
-    if ($waveSwitch) {
-      Write-Log "Sent UE wave prompt to fresh session $sid (agent-$($script:AgentNumber), unit=$($task.unit))"
+    $null = Send-OpenCodePrompt -Svc $Svc -SessionId $sid -Text $outgoingPrompt
+    if ($sendTaskPrompt) {
+      Write-Log "Sent task prompt to fresh session $sid (agent-$($script:AgentNumber), unit=$($task.unit))"
     } else {
       Write-Log "Sent 'complete' to session $sid (agent-$($script:AgentNumber), unit=$($task.unit))"
     }
@@ -750,7 +761,28 @@ function Invoke-TokenLimitShutdown {
     Write-Log "Final checkpoint failed after retries; dispatching replacement anyway so the limited runner is not left stranded."
   }
 
-  [void](Request-ReplacementRun)
+  # Replacement storm guard: on 2026-12-26 the free gateway rejected fresh runners
+  # immediately, and each replacement spawned another replacement. Allow at most
+  # 2 automatic replacements per agent per 30 minutes; after that just stop and
+  # let the phone-side dispatcher decide when to retry.
+  $nowUtc = (Get-Date).ToUniversalTime()
+  $cutoff = $nowUtc.AddMinutes(-30)
+  $recent = @()
+  foreach ($t in @($State["replacementTimes"])) {
+    if (-not $t) { continue }
+    try {
+      $dt = [datetime]::Parse([string]$t).ToUniversalTime()
+      if ($dt -gt $cutoff) { $recent += $dt.ToString("o") }
+    } catch {}
+  }
+  $allowReplace = ($recent.Count -lt 2)
+  if ($allowReplace) {
+    [void](Request-ReplacementRun)
+    $recent += $nowUtc.ToString("o")
+  } else {
+    Write-Log "Replacement storm guard: $($recent.Count) automatic replacements for agent-$($script:AgentNumber) in last 30m; NOT dispatching another."
+  }
+  $State["replacementTimes"] = $recent
   $entry.status = "shutdown_requested"
   $entry.shutdownAt = (Get-Date).ToUniversalTime().ToString("o")
   $State.handledErrors[$fp] = $entry
@@ -874,6 +906,14 @@ if (-not (Test-Path -LiteralPath $script:AgentDir)) {
   try { & icacls.exe $script:AgentDir /grant "*S-1-5-11:(OI)(CI)M" /T /Q | Out-Null } catch {}
 }
 
+if (Test-Path -LiteralPath $script:ShutdownRequestPath) {
+  try {
+    Remove-Item -LiteralPath $script:ShutdownRequestPath -Force -ErrorAction Stop
+    Write-Log "Removed stale shutdown-request.json at watchdog startup."
+  } catch {
+    Write-Log "Could not remove stale shutdown-request.json: $($_.Exception.Message)"
+  }
+}
 $state = Load-WatchdogState
 Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#max, run=$($script:Cfg.runId))."
 
