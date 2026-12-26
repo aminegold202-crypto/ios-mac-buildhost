@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-overall-fidelity-g21"
+$script:WatchdogVersion = "2026-12-26-overall-fidelity-g22"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -74,6 +74,9 @@ $script:AgentInitialTask = @{
   8 = "G12"
   9 = "G13"
   10 = "G14"
+  11 = "G05"
+  12 = "G08"
+  13 = "G03"
 }
 
 try { New-Item -ItemType Directory -Force -Path $script:ProgramDataDir, "C:\runner-tools" | Out-Null } catch {}
