@@ -950,6 +950,9 @@ if (Test-Path -LiteralPath $script:ShutdownRequestPath) {
   }
 }
 $state = Load-WatchdogState
+$pubIp = ""
+try { $pubIp = [string](Invoke-RestMethod -Uri "https://api.ipify.org?format=json" -TimeoutSec 8).ip } catch {}
+Write-Log "Runner public IP: $pubIp"
 Write-Log "Agent watchdog started (pid=$PID, version=$($script:WatchdogVersion), $($script:AgentName), model=opencode/deepseek-v4.1-flash-free#high, run=$($script:Cfg.runId))."
 
 function Start-OpenCodeServiceTask {
