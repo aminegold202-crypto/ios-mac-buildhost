@@ -169,7 +169,7 @@ final class StaffRollClipView: UIView {
                         // DGMenus.cpp:380-384: image with DesiredSizeOverride = override ImageSize
                         let sz = (o.imageSize.width > 0 && o.imageSize.height > 0)
                             ? o.imageSize : CGSize(width: 543.33, height: 160)
-                        kind = .image(Res.shared.image(asset: o.imageAsset), sz)
+                        kind = .image(img: Res.shared.image(asset: o.imageAsset), size: sz)
                         contentH = sz.height
                     } else {
                         // DGMenus.cpp:385: centered line with Style.FontSize / Style.Color
