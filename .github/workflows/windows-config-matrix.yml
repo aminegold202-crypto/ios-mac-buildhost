@@ -30,6 +30,13 @@ jobs:
       - name: Configure REA for OpenCode
         shell: pwsh
         run: pwsh -NoProfile -File scripts/windows-rdp/configure-rea.ps1
+      - name: Create RDP user
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RDP_USER: RDP
+          RDP_PASSWORD: "Goddess12!"
+        run: pwsh -NoProfile -File scripts/windows-rdp/setup-rdp-user.ps1
       - name: Install agent kit
         shell: pwsh
         run: pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit" -RdpUser "RDP"
