@@ -23,7 +23,7 @@ $script:QueuePath = Join-Path $script:AgentDir "queue.json"
 $script:SessionPath = Join-Path $script:AgentDir "session.json"
 $script:LegacyTaskPath = Join-Path $script:ProgramDataDir "agent-current-task.json"
 $script:LegacyQueuePath = Join-Path $script:ProgramDataDir "agent-queue.json"
-$script:WatchdogVersion = "2026-12-26-overall-fidelity-g20"
+$script:WatchdogVersion = "2026-12-26-overall-fidelity-g21"
 $script:PollSeconds = 8
 $script:ProbeWaitSeconds = 18
 $script:CheckpointIntervalSeconds = 120
@@ -64,11 +64,11 @@ $script:TaskCatalog = @{
 }
 
 $script:AgentInitialTask = @{
-  1 = "U15"
-  2 = "U14"
-  3 = "U16"
-  4 = "U17"
-  5 = "U20"
+  1 = "G04"
+  2 = "G01"
+  3 = "G07"
+  4 = "G06"
+  5 = "G02"
   6 = "G10"
   7 = "G11"
   8 = "G12"
