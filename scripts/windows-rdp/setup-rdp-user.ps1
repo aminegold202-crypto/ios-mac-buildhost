@@ -22,8 +22,20 @@ try {
 }
 Enable-LocalUser -Name $rdpUser | Out-Null
 
+foreach ($group in @("Remote Desktop Users", "Administrators")) {
+  try {
+    Add-LocalGroupMember -Group $group -Member $rdpUser -ErrorAction Stop
+  } catch {
+    # Already a member or group unavailable.
+  }
+}
+
+
 # Warm up the user profile now so later steps can write into a real profile directory
 # (Windows creates the profile on first logon; running a tiny password-logon task does that).
+# First logon on a fresh runner can take 30-90 seconds. Wait for the real profile directory
+# before any step creates C:\Users\<user> files, otherwise Windows creates a host-suffixed
+# profile (C:\Users\RDP.<COMPUTERNAME>) and the OpenCode DB/service paths diverge.
 try {
   $u = Get-LocalUser -Name $rdpUser -ErrorAction Stop
   $sid = $u.SID.Value
@@ -32,12 +44,13 @@ try {
     Select-Object -First 1
   if (-not $existingProfile) {
     $warmName = "InitRdpProfileWarmup"
-    $warmAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument "/c exit 0"
+    $warmAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument "/c ping -n 21 127.0.0.1 >nul"
     try {
       Register-ScheduledTask -TaskName $warmName -Action $warmAction -User $rdpUser -Password $rdpPass -RunLevel Limited -Force | Out-Null
       Start-ScheduledTask -TaskName $warmName
-      for ($w = 0; $w -lt 20; $w++) {
-        Start-Sleep -Seconds 1
+      Write-Host "Started profile warm-up logon task; waiting for Windows to create the profile..."
+      for ($w = 0; $w -lt 90; $w++) {
+        Start-Sleep -Seconds 2
         $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue |
           Where-Object { $_.SID -eq $sid -and $_.LocalPath -and (Test-Path -LiteralPath $_.LocalPath) } |
           Select-Object -First 1
@@ -50,7 +63,31 @@ try {
     }
   }
   $prof = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue |
-    Where-Object { $_.SID -eq $sid } | Select-Object -First 1
+    Where-Object { $_.SID -eq $sid -and $_.LocalPath -and (Test-Path -LiteralPath $_.LocalPath) } | Select-Object -First 1
+  if (-not $prof) {
+    # Fallback: create the profile synchronously via userenv!CreateProfile.
+    try {
+      if (-not ("DGProfileNative" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class DGProfileNative {
+  [DllImport("userenv.dll", CharSet = CharSet.Unicode)]
+  public static extern int CreateProfile(string pszUserSid, string pszUserName, [Out] StringBuilder pszProfilePath, uint cchProfilePath);
+}
+"@
+      }
+      $sb = New-Object System.Text.StringBuilder 260
+      $hr = [DGProfileNative]::CreateProfile($sid, "$env:COMPUTERNAME\$rdpUser", $sb, [uint32]$sb.Capacity)
+      Write-Host ("CreateProfile hr=0x{0:X8} path={1}" -f $hr, $sb.ToString())
+    } catch {
+      Write-Host "CreateProfile fallback failed: $($_.Exception.Message)"
+    }
+    Start-Sleep -Seconds 2
+    $prof = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue |
+      Where-Object { $_.SID -eq $sid -and $_.LocalPath -and (Test-Path -LiteralPath $_.LocalPath) } | Select-Object -First 1
+  }
   if ($prof -and $prof.LocalPath) {
     Write-Host "RDP profile: $($prof.LocalPath)"
   } else {
@@ -58,14 +95,6 @@ try {
   }
 } catch {
   Write-Host "Profile warm-up skipped (non-fatal): $($_.Exception.Message)"
-}
-
-foreach ($group in @("Remote Desktop Users", "Administrators")) {
-  try {
-    Add-LocalGroupMember -Group $group -Member $rdpUser -ErrorAction Stop
-  } catch {
-    # Already a member or group unavailable.
-  }
 }
 
 Set-ItemProperty `

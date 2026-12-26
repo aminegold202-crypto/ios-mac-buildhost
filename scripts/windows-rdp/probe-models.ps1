@@ -13,14 +13,14 @@ if (-not $exe -or -not (Test-Path $exe)) { Write-Host "NO_EXE"; exit 1 }
 
 $cfgDir = Join-Path $env:USERPROFILE ".config\opencode"
 New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-[IO.File]::WriteAllText((Join-Path $cfgDir "opencode.json"), '{"$schema":"https://opencode.ai/config.json","model":"opencode/deepseek-v4.1-flash-free#high","permissions":[{"action":"*","resource":"*","effect":"allow"}]}')
+[IO.File]::WriteAllText((Join-Path $cfgDir "opencode.json"), '{"$schema":"https://opencode.ai/config.json","model":"opencode/deepseek-v4.1-flash-free#max","permissions":[{"action":"*","resource":"*","effect":"allow"}]}')
 
 $work = Join-Path $env:RUNNER_TEMP "probe-work"
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $data = Join-Path $env:USERPROFILE ".local\share\opencode"
 Set-Location $work
 
-foreach ($item in @(@("max","opencode/deepseek-v4.1-flash-free#high"), @("high","opencode/deepseek-v4.1-flash-free#high"), @("default","opencode/deepseek-v4.1-flash-free"))) {
+foreach ($item in @(@("max","opencode/deepseek-v4.1-flash-free#max"), @("high","opencode/deepseek-v4.1-flash-free#high"), @("default","opencode/deepseek-v4.1-flash-free"))) {
   $tag = $item[0]; $m = $item[1]
   $outFile = Join-Path $env:RUNNER_TEMP ("probe-" + $tag + ".out")
   $errFile = Join-Path $env:RUNNER_TEMP ("probe-" + $tag + ".err")

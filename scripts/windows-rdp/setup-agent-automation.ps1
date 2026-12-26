@@ -39,10 +39,12 @@ function Resolve-UserProfileDir {
   try {
     $u = Get-LocalUser -Name $UserName -ErrorAction Stop
     $sid = $u.SID.Value
-    $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $sid } | Select-Object -First 1
-    if ($p -and $p.LocalPath) { return [string]$p.LocalPath }
+    $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $sid -and $_.LocalPath } | Select-Object -First 1
+    if ($p -and $p.LocalPath -and (Test-Path -LiteralPath ([string]$p.LocalPath))) { return [string]$p.LocalPath }
   } catch {}
-  return (Join-Path "C:\Users" $UserName)
+  $fallback = Join-Path "C:\Users" $UserName
+  if (Test-Path -LiteralPath $fallback) { return $fallback }
+  throw "RDP profile directory not found for user '$UserName'; warm-up logon did not create the profile."
 }
 
 function Copy-TreeMirror {
@@ -123,7 +125,7 @@ $config = [ordered]@{
   checkpointStateDir = [string]$checkpointStateDir
   opencodeDb = (Join-Path $shareDir "opencode.db")
   downloadsDir = [string]$downloadsDir
-  model = "opencode/deepseek-v4.1-flash-free#high"
+  model = "opencode/deepseek-v4.1-flash-free#max"
 }
 $json = $config | ConvertTo-Json -Depth 5
 [IO.File]::WriteAllText($configPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -155,7 +157,7 @@ function Set-FullOpenCodePermissions {
   if (-not $doc.PSObject.Properties['$schema']) {
     Set-Prop $doc '$schema' 'https://opencode.ai/config.json'
   }
-  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#high'
+  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#max'
   $rules = @(
     [pscustomobject]@{ action = "*"; resource = "*"; effect = "allow" },
     [pscustomobject]@{ action = "read"; resource = "*"; effect = "allow" },
@@ -176,7 +178,7 @@ function Set-FullOpenCodePermissions {
     $agentObj = $null
     if ($agents.PSObject.Properties[$agentName] -and $agents.$agentName) { $agentObj = $agents.$agentName }
     else { $agentObj = New-Object psobject; Set-Prop $agents $agentName $agentObj }
-    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#high'
+    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#max'
   }
   $out = $doc | ConvertTo-Json -Depth 100
   [IO.File]::WriteAllText($ConfigPath, $out, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
@@ -430,7 +432,7 @@ for ($i = 0; $i -lt 45; $i++) {
 
 Write-Host "Agent number: $AgentNumber (agent-$AgentNumber)"
 Write-Host "RDP profile: $userHome"
-Write-Host "Model variant: opencode/deepseek-v4.1-flash-free#high"
+Write-Host "Model variant: opencode/deepseek-v4.1-flash-free#max"
 Write-Host "Legacy VPN automation removed; no-VPN watchdog installed and started (scheduled task $taskName)."
 Write-Host "Service start task: $startTaskName (registered=$registered, service.json=$svcReady)"
 Write-Host "Watchdog script: $watchdogDest"

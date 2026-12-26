@@ -2,7 +2,7 @@
 
 - **Unit:** UE18 (20-agent UE rewrite wave, model `#max`; NOT a G/H package, NOT counted in task4 X/20).
 - **Owner:** agent-18. **Report file:** `UE18_SEARCH_RENDERER_HUD.md` (workspace root `C:\agent-kit`).
-- **Model variant:** `opencode/deepseek-v4.1-flash-free#high`.
+- **Model variant:** `opencode/deepseek-v4.1-flash-free#max`.
 - **Assigned Swift sources (read-only):** `Sources/SearchRenderer.swift` (1049 lines), `Sources/SearchShaders.swift` (359 lines), `Sources/SearchHudUI.swift` (368 lines), `Sources/SearchStageView.swift` (84 lines).
 - **UE target files (create/edit ONLY these, under `ue/Source/DrunkenGoddessUE/`):** `DGSearchRenderer.h`, `DGSearchRenderer.cpp`, `DGSearchShaders.h`, `DGSearchShaders.cpp`, `DGSearchHudUI.h`, `DGSearchHudUI.cpp`, `DGSearchView.h`, `DGSearchView.cpp`.
 - **Read first:** `ue/README_UE_REWRITE.md`, `ue/ORIGINAL_GAME_REFERENCE.md`, and every assigned Swift source.

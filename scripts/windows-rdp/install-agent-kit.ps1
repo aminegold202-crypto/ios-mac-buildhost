@@ -19,10 +19,12 @@ function Resolve-RdpProfileDir {
   try {
     $u = Get-LocalUser -Name $UserName -ErrorAction Stop
     $sid = $u.SID.Value
-    $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $sid } | Select-Object -First 1
-    if ($p -and $p.LocalPath) { return [string]$p.LocalPath }
+    $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $sid -and $_.LocalPath } | Select-Object -First 1
+    if ($p -and $p.LocalPath -and (Test-Path -LiteralPath ([string]$p.LocalPath))) { return [string]$p.LocalPath }
   } catch {}
-  return (Join-Path "C:\Users" $UserName)
+  $fallback = Join-Path "C:\Users" $UserName
+  if (Test-Path -LiteralPath $fallback) { return $fallback }
+  throw "RDP profile directory not found for user '$UserName'; warm-up logon did not create the profile."
 }
 
 function Copy-TreeMirror {
@@ -89,7 +91,7 @@ function Update-OpenCodeConfig {
     $list += $target
     Set-Prop $doc 'instructions' $list
   }
-  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#high'
+  Set-Prop $doc 'model' 'opencode/deepseek-v4.1-flash-free#max'
   Set-Prop $doc 'default_agent' 'build'
   $permissionRules = @(
     [pscustomobject]@{ action = "*"; resource = "*"; effect = "allow" },
@@ -119,7 +121,7 @@ function Update-OpenCodeConfig {
       $agentObj = New-Object psobject
       Set-Prop $agents $agentName $agentObj
     }
-    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#high'
+    Set-Prop $agentObj 'model' 'opencode/deepseek-v4.1-flash-free#max'
   }
   $json = $doc | ConvertTo-Json -Depth 100
   [IO.File]::WriteAllText($ConfigPath, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))

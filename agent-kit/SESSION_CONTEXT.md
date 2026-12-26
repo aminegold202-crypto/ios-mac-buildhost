@@ -8,7 +8,7 @@ Snapshot as of **2026-12-26 ~11:30 UTC** (UE rewrite wave added). Read this befo
 - Workspace layout on Windows: `C:\agent-kit\ue\` (UE 5.8.4 iOS skeleton from repo `ue/`, plus `README_UE_REWRITE.md` and `ORIGINAL_GAME_REFERENCE.md`), `Sources\` (native Swift reference — read-only in this wave), `Resources\data` (266 JSONs), `Resources\text` (17 tables), `Resources\wb` (99 screens), `reference\bar-json` (5 decoded original bar scene dumps), `context/*.md` evidence.
 - Original-game comparison is mandatory in every report (`Swift file:line | UE file:line | original evidence file+key/value | match / fixed / disclosure`). `reference/reflux-player/**` is a third-party port and MUST NOT be opened or copied.
 - Windows RDP has no Xcode/Swift/UE engine: static verification only; compile/UBT/simulator/device/visual parity is `PENDING MAC` / `PENDING UE BUILD`. Missing audio/movie/texture assets are `PENDING ASSET` (never fabricated).
-- Wave switch mechanics: on the first run after this dispatch the watchdog sees no `ue20-max-2026-12-26` marker in `.agent/task-wave.txt`, replaces the old G/H task with the agent's UE unit, clears the old queue, forces a fresh `#max` OpenCode session, and prompts the new task. Later restores of the new checkpoint resume the UE task/session normally.
+- Wave switch mechanics: on the first run after this dispatch the watchdog sees no `ue20-max-2026-12-26-g27` marker in `.agent/task-wave.txt`, replaces the old G/H task with the agent's UE unit, clears the old queue, forces a fresh `#max` OpenCode session, and prompts the new task. Later restores of the new checkpoint resume the UE task/session normally.
 - G/H wave status remains history: 12/13 G packages + H02–H12 merged, G03 in progress, interim IPA delivered. `task2.txt` tracks this UE wave (not task4 X/20); `overall.txt` stays 45%.
 
 ## Project snapshot
@@ -38,7 +38,7 @@ Snapshot as of **2026-12-26 ~11:30 UTC** (UE rewrite wave added). Read this befo
   static evidence, not accepted units until Mac compile/simulator/device evidence passes.
 - **Agent workspace on Windows RDP:** `C:\agent-kit` (kit + staged `Sources/`, `Resources/text|wb|data`,
   `Info.plist`, `build.sh`, `package.sh`). Reports go in `C:\agent-kit\<REPORT>.md`.
-- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#high` (variant `#max` everywhere; switched 2026-12-26 for the 20-agent UE rewrite wave). Fallbacks stay variant-less: `flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free`.
+- **OpenCode model:** `opencode/deepseek-v4.1-flash-free#max` (variant `#max` everywhere; switched 2026-12-26 for the 20-agent UE rewrite wave). Fallbacks stay variant-less: `flint-v1.1-free`, `iceman-free`, `nemotron-3.5-lightning-free`.
 - **Progress files (main agent only):**
   - `/var/jb/var/mobile/task4.txt` = `80% - 16/20 units done (U1-U13,U15,U18,U19); U14,U16,U17,U20 pending` (main-agent state; not editable from agents)
   - `/var/jb/var/mobile/fuction.txt` = current +5% step sub-progress; `/var/jb/var/mobile/overall.txt` = 25% (untouched).

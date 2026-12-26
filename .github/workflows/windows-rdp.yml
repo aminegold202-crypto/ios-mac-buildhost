@@ -98,9 +98,15 @@ jobs:
           try {
             $u = Get-LocalUser -Name $user -ErrorAction Stop
             $sid = $u.SID.Value
-            $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $sid } | Select-Object -First 1
-            if ($p -and $p.LocalPath) { $profile = [string]$p.LocalPath }
-          } catch {}
+            $p = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $sid -and $_.LocalPath } | Select-Object -First 1
+            if (-not $p -or -not (Test-Path -LiteralPath ([string]$p.LocalPath))) {
+              throw "RDP profile for $user was not created by the warm-up logon (SID $sid). Refusing to continue with a mismatched profile path."
+            }
+            $profile = [string]$p.LocalPath
+          } catch {
+            throw
+          }
+          if (-not (Test-Path -LiteralPath $profile)) { throw "Resolved RDP profile directory does not exist: $profile" }
           "DG_RDP_USER=$user" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "DG_RDP_PROFILE=$profile" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "DG_OPENCODE_DB=$profile\.local\share\opencode\opencode.db" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

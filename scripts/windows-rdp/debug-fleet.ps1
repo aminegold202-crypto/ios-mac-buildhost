@@ -28,11 +28,11 @@ if (Test-Path $skillsDst) { Remove-Item -Recurse -Force $skillsDst }
 Copy-Item -Recurse -Force (Join-Path $work "skills") $skillsDst
 $cfg = @{
   '$schema' = 'https://opencode.ai/config.json'
-  model = 'opencode/deepseek-v4.1-flash-free#high'
+  model = 'opencode/deepseek-v4.1-flash-free#max'
   default_agent = 'build'
   instructions = @((Join-Path $work "AGENTS.md").Replace('\','/'))
   permissions = @(@{ action = "*"; resource = "*"; effect = "allow" })
-  agents = @{ build = @{ model = 'opencode/deepseek-v4.1-flash-free#high' }; plan = @{ model = 'opencode/deepseek-v4.1-flash-free#high' } }
+  agents = @{ build = @{ model = 'opencode/deepseek-v4.1-flash-free#max' }; plan = @{ model = 'opencode/deepseek-v4.1-flash-free#max' } }
 } | ConvertTo-Json -Depth 20
 [IO.File]::WriteAllText((Join-Path $cfgDir "opencode.json"), $cfg, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
 Write-Host "workdir=$work files=$((Get-ChildItem $work -Recurse -File -ErrorAction SilentlyContinue).Count)"
@@ -42,7 +42,7 @@ $outFile = Join-Path $env:RUNNER_TEMP "debug-cli.out"
 $errFile = Join-Path $env:RUNNER_TEMP "debug-cli.err"
 Remove-Item $outFile, $errFile -ErrorAction SilentlyContinue
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$p1 = Start-Process -FilePath $exe -ArgumentList @("run","--standalone","--model","opencode/deepseek-v4.1-flash-free#high","Reply with exactly: DEBUG_CLI_OK") -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+$p1 = Start-Process -FilePath $exe -ArgumentList @("run","--standalone","--model","opencode/deepseek-v4.1-flash-free#max","Reply with exactly: DEBUG_CLI_OK") -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
 $done1 = $p1.WaitForExit(60000)
 if (-not $done1) { try { $p1.Kill($true) } catch {} }
 Write-Host "CLI short done=$done1 sec=$([math]::Round($sw.Elapsed.TotalSeconds,1)) rc=$($p1.ExitCode)"
@@ -65,7 +65,7 @@ try {
   Write-Host "service url=$($sj.url) pid=$($sj.pid) hasPassword=$([bool]$sj.password)"
   $token = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:" + [string]$sj.password))
   $hdr = @{ Authorization = "Basic $token" }
-  $body = @{ location = @{ directory = $work }; agent = "build"; model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "high" } } | ConvertTo-Json -Depth 6 -Compress
+  $body = @{ location = @{ directory = $work }; agent = "build"; model = @{ id = "deepseek-v4.1-flash-free"; providerID = "opencode"; variant = "max" } } | ConvertTo-Json -Depth 6 -Compress
   $sr = Invoke-RestMethod -Method Post -Uri ($sj.url + "/api/session") -Headers $hdr -ContentType "application/json" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 20
   $sid = [string]$sr.data.id
   Write-Host "created session=$sid"
