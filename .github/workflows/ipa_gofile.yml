@@ -1,0 +1,145 @@
+name: ipa-gofile
+
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "Optional build label (shown in summary)"
+        required: false
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Restore build snapshot
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /Users/runner/gd/native2
+          python3 - <<'PY'
+          import json, os, subprocess, sys, urllib.request
+          repo = os.environ["GH_REPO"]; tok = os.environ["GH_TOKEN"]
+          req = urllib.request.Request(
+              "https://api.github.com/repos/%s/releases/tags/buildcache" % repo,
+              headers={"Authorization": "Bearer " + tok,
+                       "Accept": "application/vnd.github+json",
+                       "User-Agent": "ipa-gofile-workflow"})
+          rel = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+          url = None
+          for a in rel.get("assets", []):
+              if a.get("name") == "native2.tgz":
+                  url = a.get("url")
+          if not url:
+              print("ERROR: no native2.tgz asset in buildcache release", file=sys.stderr)
+              sys.exit(1)
+          r = subprocess.run(["curl", "-fsSL", "--retry", "3",
+                              "-H", "Authorization: Bearer " + tok,
+                              "-H", "Accept: application/octet-stream",
+                              "-o", "/tmp/native2.tgz", url])
+          if r.returncode != 0:
+              print("ERROR: native2 download failed rc=%s" % r.returncode, file=sys.stderr)
+              sys.exit(1)
+          print("downloaded native2.tgz:", os.path.getsize("/tmp/native2.tgz"), "bytes", flush=True)
+          subprocess.run(["tar", "xzf", "/tmp/native2.tgz", "-C", "/Users/runner/gd/native2"], check=True)
+          PY
+          echo "native2 entries: $(ls -A /Users/runner/gd/native2 2>/dev/null | tr '\n' ' ')"
+
+      - name: Overlay current main sources and resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          D=/Users/runner/gd/native2
+          rm -f "$D"/Sources/*.swift
+          cp agent-kit/native/Sources/*.swift "$D/Sources/"
+          cp agent-kit/native/Info.plist "$D/Info.plist"
+          cp agent-kit/native/build.sh agent-kit/native/package.sh agent-kit/native/build_layout.py "$D/"
+          chmod +x "$D/build.sh" "$D/package.sh"
+          cp -R agent-kit/native/Resources/. "$D/Resources/"
+          echo "overlay: $(ls "$D"/Sources/*.swift | wc -l | tr -d ' ') swift files from ${{ github.sha }}"
+          ls "$D/Resources"
+
+      - name: Probe gofile upload from runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'goddess ipa probe %s\n' "$(date -u)" > /tmp/gofile_probe.txt
+          GOFILE_MAX_TIME=90 GOFILE_CONNECT_TIMEOUT=15 python3 agent-kit/gofile_upload.py /tmp/gofile_probe.txt /tmp/gofile_probe_result || true
+
+      - name: Build device + package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          D=/Users/runner/gd/native2
+          cd "$D"
+          echo "commit=${{ github.sha }} label=${{ inputs.label }}"
+          xcrun --version | head -2
+          sh build.sh device 2>&1 | tee build_device.log
+          test -x build/device/DrunkenGoddess.app/DrunkenGoddess
+          sh package.sh DrunkenGoddess.ipa 2>&1 | tee package.log
+          SIZE=$(stat -f '%z' DrunkenGoddess.ipa)
+          SHA=$(shasum -a 256 DrunkenGoddess.ipa | awk '{print $1}')
+          echo "IPA_SIZE=$SIZE" >> "$GITHUB_ENV"
+          echo "IPA_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "size=$SIZE sha256=$SHA"
+          mkdir -p "$RUNNER_TEMP/ipa-result"
+          printf 'commit=%s\nlabel=%s\nsize=%s\nsha256=%s\n' "${{ github.sha }}" "${{ inputs.label }}" "$SIZE" "$SHA" > "$RUNNER_TEMP/ipa-result/build.txt"
+          cp build_device.log package.log "$RUNNER_TEMP/ipa-result/"
+
+      - name: Upload IPA to gofile.io
+        id: gofile
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python3 agent-kit/gofile_upload.py /Users/runner/gd/native2/DrunkenGoddess.ipa "$RUNNER_TEMP/ipa-result"; then
+            echo "GOFILE_OK=1" >> "$GITHUB_ENV"
+          else
+            echo "GOFILE_OK=0" >> "$GITHUB_ENV"
+          fi
+
+      - name: Upload IPA artifact fallback (only if gofile failed)
+        if: env.GOFILE_OK != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: drunken-goddess-ipa-${{ github.run_id }}
+          path: /Users/runner/gd/native2/DrunkenGoddess.ipa
+          compression-level: 0
+          retention-days: 3
+
+      - name: Upload build result metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa-result-${{ github.run_id }}
+          path: ${{ runner.temp }}/ipa-result
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## IPA build ${{ github.run_id }} (label: ${{ inputs.label }})"
+            echo "- commit: \`${{ github.sha }}\`"
+            echo "- size: \`${IPA_SIZE:-unknown}\` bytes"
+            echo "- sha256: \`${IPA_SHA:-unknown}\`"
+            if [ -f "$RUNNER_TEMP/ipa-result/gofile_link.txt" ]; then
+              echo "- gofile: $(cat "$RUNNER_TEMP/ipa-result/gofile_link.txt")"
+            else
+              echo "- gofile: FAILED (IPA uploaded as workflow artifact fallback)"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
