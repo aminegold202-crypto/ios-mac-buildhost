@@ -826,6 +826,35 @@ final class WBNodeView: UIView {
         let style = asDict(node.props["WidgetStyle"]) ?? [:]
         let barCol = parseColor(node.props["SliderBarColor"], DGColor(r: 0.45, g: 0.45, b: 0.45, a: 1))
         let handleCol = parseColor(node.props["SliderHandleColor"], .white)
+        // G05: WB_Credits ScrollBar is a vertical slider (Orientation = 1, value 1 at the top).
+        if intv(node.props["Orientation"], 0) == 1 {
+            let barThickness = max(2, min(b.width, num(style["BarThickness"], 8)))
+            let bar = asDict(style["NormalBarImage"])
+            if let bar = bar, strv(bar["ResourceObject"]) != nil {
+                let w = max(4, min(b.width, 12))
+                drawBrush(bar, in: CGRect(x: b.midX - w / 2, y: b.minY, width: w, height: b.height),
+                          tintOverride: barCol)
+            } else {
+                barCol.ui.setFill()
+                let br = CGRect(x: b.midX - barThickness / 2, y: b.minY, width: barThickness, height: b.height)
+                UIBezierPath(roundedRect: br, cornerRadius: barThickness / 2).fill()
+            }
+            let val = max(0, min(1, num(node.props["Value"], 0)))
+            let thumb = asDict(style["NormalThumbImage"]) ?? asDict(style["HoveredThumbImage"])
+            var ts = CGSize(width: 18, height: 26)
+            if let th = thumb, let isz = th["ImageSize"] {
+                let v = vec2(isz)
+                if v.x > 0 && v.y > 0 { ts = CGSize(width: v.x, height: v.y) }
+            }
+            let tr = CGRect(x: b.midX - ts.width / 2, y: b.minY + (b.height - ts.height) * (1 - val),
+                            width: ts.width, height: ts.height)
+            if let th = thumb {
+                drawBrush(th, in: tr, tintOverride: handleCol)
+            } else {
+                handleCol.ui.setFill(); UIBezierPath(ovalIn: tr).fill()
+            }
+            return
+        }
         let barThickness = max(2, min(b.height, num(style["BarThickness"], 8)))
         let bar = asDict(style["NormalBarImage"])
         if let bar = bar, strv(bar["ResourceObject"]) != nil {
@@ -1398,6 +1427,10 @@ final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
     }
     private func sliderFraction(_ v: WBNodeView, _ pt: CGPoint) -> CGFloat {
         let local = v.convert(pt, from: self)
+        if intv(v.node.props["Orientation"], 0) == 1 {
+            guard v.bounds.height > 0 else { return 0 }
+            return min(1, max(0, 1 - (local.y - v.bounds.minY) / v.bounds.height))
+        }
         guard v.bounds.width > 0 else { return 0 }
         return min(1, max(0, (local.x - v.bounds.minX) / v.bounds.width))
     }

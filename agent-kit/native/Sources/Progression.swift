@@ -128,6 +128,12 @@ func progressionAchieveEnding(_ n: Int) {
     progress_save()
 }
 
+/// G05 read-side helpers for the ending gallery / unlock checks (unlock storage itself lives in
+/// progressionAchieveEnding above: dgProgress.endings in UserDefaults "dg.progress.v12").
+func progressionHasEnding(_ n: Int) -> Bool { dgProgress.endings.contains(n) }
+
+func progressionUnlockedEndings() -> [Int] { Array(Set(dgProgress.endings)).sorted() }
+
 /// AdvanceChallengeRounds(Count): challenge_skip(Count); Sync() (DGScript.cpp:777).
 func progressionAdvanceChallengeRounds(_ count: Int) {
     challenge_skip(count)

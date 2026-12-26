@@ -971,11 +971,14 @@ extension StageVC {
         dgLog("FE: Settings closed -> title language logo updated\n")
     }
 
-    /// Button_Credits: Open("WB_Credits", 120). Credits roll implementation is owned by G05 (hook only).
+    /// Button_Credits: Open("WB_Credits", 120) with default RollData (DA_StaffRoll) via G05 CreditsController.
     func titleCreditsPressed() {
         guard !titleLocked, !titleAsking, settings == nil, diffVC == nil else { return }
-        dgLog("FE: G05 hook: Button_Credits -> Open WB_Credits (credits roll owned by G05; no placeholder art)\n")
-        toast(uiT("SYS_05BTN_TTL_061"))
+        guard CreditsController.shared.presentCredits(on: stage) else {
+            toast(uiT("SYS_05BTN_TTL_061"))
+            return
+        }
+        dgLog("FE: Button_Credits -> WB_Credits (DA_StaffRoll credits via CreditsController)\n")
     }
 
     /// Button_Exit: Confirm(UI, SYS_05BTN_TTL_090); Yes -> LockInput, FadeInV2 reverse x1.5, StopBGM(3),

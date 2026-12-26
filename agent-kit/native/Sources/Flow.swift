@@ -324,6 +324,9 @@ final class StageVC: UIViewController {
     }
 
     func clearStage() {
+        // G05: endings/credits are stage overlays owned by their directors (not `current`).
+        EndingDirector.shared.reset()
+        CreditsController.shared.cancelAll()
         remoteTouches.removeAll()
         titleDialogue?.cancel()
         titleDialogue = nil

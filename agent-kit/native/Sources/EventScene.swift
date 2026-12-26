@@ -47,9 +47,7 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
 
     private var choiceView: UIView?
     private var panelView: UIView?
-    private var endingTree: WBTreeView?
     private var confirmTree: WBTreeView?
-    private var staffView: TouchCatcher?
     private var movieView: MovieView?
     private var flipView: FrameMovieView?
     private var screenImages: [String: UIImageView] = [:]
@@ -62,8 +60,9 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
     private var autoTimer: Timer?
     private var waitNextDone: (() -> Void)?
     private var panelDone: (() -> Void)?
-    private var staffDone: (() -> Void)?
-    private var staffTimer: Timer?
+    private var staffRollDone: (() -> Void)?
+    private var endingShowDone: (() -> Void)?
+    private var endingDelegated = false
     private var comicOffset = CGPoint.zero
     private var comicScale: CGFloat = 1
 
@@ -161,21 +160,26 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
     private func resetPresentation() {
         gen += 1
         autoTimer?.invalidate(); autoTimer = nil
-        staffTimer?.invalidate(); staffTimer = nil
         inDialogue = false
         dialogueDone = nil
         dialogueAuto = false
         waitNextDone = nil
         panelDone = nil
-        staffDone = nil
+        if endingDelegated {
+            EndingDirector.shared.cancelCurrent()
+            endingDelegated = false
+        }
+        endingShowDone = nil
+        if staffRollDone != nil {
+            CreditsController.shared.cancelAll()
+            staffRollDone = nil
+        }
         dialogue.stop()
         dialogue.lines = []
         dialogue.setNeedsDisplay()
         choiceView?.removeFromSuperview(); choiceView = nil
         panelView?.removeFromSuperview(); panelView = nil
-        endingTree?.removeFromSuperview(); endingTree = nil
         confirmTree?.removeFromSuperview(); confirmTree = nil
-        staffView?.removeFromSuperview(); staffView = nil
         movieView?.pause(); movieView?.removeFromSuperview(); movieView = nil
         flipView?.stop(); flipView?.removeFromSuperview(); flipView = nil
         screenImages.values.forEach { $0.removeFromSuperview() }; screenImages.removeAll()
@@ -407,16 +411,6 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
         d?()
     }
 
-    private func dismissStaff() {
-        guard let host = staffView else { return }
-        host.removeFromSuperview()
-        staffView = nil
-        staffTimer?.invalidate(); staffTimer = nil
-        let d = staffDone
-        staffDone = nil
-        d?()
-    }
-
     private func stageTapped(_ p: CGPoint) {
         if inDialogue {
             if dialogue.isDone { advanceDialogue() } else { dialogue.finishTyping() }
@@ -428,7 +422,15 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
             d()
             return
         }
-        if staffDone != nil { dismissStaff() }
+    }
+
+    /// Taps forwarded by EndingOverlay after ShowEnding's first Next (script-driven WaitNext).
+    private func endingTapForwarded() {
+        if let d = waitNextDone {
+            waitNextDone = nil
+            autoTimer?.invalidate(); autoTimer = nil
+            d()
+        }
     }
 
     func dgRemoteTouchBegan(id: Int, point: CGPoint) {}
@@ -473,107 +475,60 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
         flipView = fv
     }
 
-    // MARK: ending / staff roll
+    // MARK: ending / staff roll (G05 EndingDirector / CreditsController)
 
-    private func showEnding(_ cmd: ScriptCmd) {
-        endingTree?.removeFromSuperview()
-        endingTree = nil
-        guard let def = WBStore.shared.screen("WB_Ending") else {
-            dgLog("EventScene: WB_Ending missing\n")
-            return
-        }
-        let tree = WBTreeView(screen: def)
-        tree.frame = bounds
-        tree.isUserInteractionEnabled = false
+    /// DGScript.cpp:916 ShowEnding: render through G05 EndingDirector (real WB_Ending layout, image
+    /// brush, Full layout zoom/pivot, EndingCall texts). The command completes after ShowEnding's
+    /// first Next (tap >1 s or auto >1 s) so the script continues with FadeIn/SetBGMVolume/Wait/
+    /// WaitNext/HideEnding as in DGScript.cpp:923-925. Taps after that first Next are forwarded to
+    /// EventScene's WaitNext continuation.
+    private func showEnding(_ cmd: ScriptCmd, done: @escaping () -> Void) {
+        endingShowDone = nil
+        endingDelegated = false
         let asset = cmd.s(0, "Image")
-        let full = cmd.s(5, "Layout") == "Full"
-        if !asset.isEmpty {
-            tree.setImage("PictureImage", asset)
-            tree.setImage("FullPictureImage", asset)
+        guard let spec = EndingCatalog.spec(imageAsset: asset) else {
+            dgLog("EventScene: ShowEnding asset \(asset) not in ending catalog\n")
+            done(); return
         }
-        let (heading, _) = cmd.t(1, "Heading")
-        let (voice, vkey) = cmd.t(2, "Voice")
-        let (name, _) = cmd.t(3, "Name")
-        tree.show("FullPictureScaleBox", full)
-        tree.show("PictureSizeBox", !full)
-        tree.show("FullVoiceBand", full)
-        tree.show("FullVoiceText", full)
-        tree.show("FullNameBand", full)
-        tree.setText("FullVoiceText", voice)
-        tree.setText("NameText", name)
-        tree.setOpacity("RootCanvas", 0)
-        tree.alpha = 0
-        endingTree = tree
-        addSubview(tree)
-        bringSubviewToFront(fadeLayer)
-        let fade = dgFast ? 0.01 : max(0.01, Double(cmd.f(4, "FadeSeconds", 0.3)))
-        UIView.animate(withDuration: fade, animations: { tree.alpha = 1 }, completion: { _ in tree.setOpacity("RootCanvas", 1) })
-        if traceEnabled { dgLog("EventScene: ShowEnding \(asset) full=\(full) heading=\(heading) name=\(name)\n") }
-        AudioEngine.shared.dialogueVoice(vkey)
-    }
-
-    private func hideEnding(fade: Double, keep: Double, done: @escaping () -> Void) {
-        guard let tree = endingTree else {
-            waitSeconds(max(0, fade + keep), done: done)
-            return
-        }
-        let d = dgFast ? 0.01 : max(0.01, fade)
-        UIView.animate(withDuration: d, animations: { tree.alpha = 0 }, completion: { [weak self] _ in
+        endingShowDone = done
+        endingDelegated = true
+        guard let ov = EndingDirector.shared.showEnding(spec, autoMode: autoPlay, onNext: { [weak self] in
             guard let self = self else { return }
-            let k = dgFast ? 0.0 : max(0, keep)
-            let g = self.gen
-            DispatchQueue.main.asyncAfter(deadline: .now() + k) {
-                guard self.gen == g else { return }
-                if self.endingTree === tree {
-                    tree.removeFromSuperview()
-                    self.endingTree = nil
-                }
-                done()
-            }
-        })
-    }
-
-    private func staffText(asset: String) -> String {
-        let raw = Res.shared.dataJSON("data/Game/EventScript/StaffRoll/\(asset).json") ?? Res.shared.dataJSON("data/StaffRoll/\(asset).json")
-        var out: [String] = []
-        func walk(_ v: Any?) {
-            if let s = v as? String {
-                if !s.isEmpty { out.append(s) }
-            } else if let a = v as? [Any] {
-                for x in a { walk(x) }
-            } else if let d = v as? JObj {
-                for k in d.keys.sorted() { walk(d[k]) }
-            }
+            let cb = self.endingShowDone
+            self.endingShowDone = nil
+            cb?()
+        }) else {
+            endingDelegated = false
+            endingShowDone = nil
+            done(); return
         }
-        walk(raw)
-        if out.isEmpty { return asset }
-        return out.prefix(40).joined(separator: "\n")
+        ov.onTapAfterNext = { [weak self] in self?.endingTapForwarded() }
+        if traceEnabled { dgLog("EventScene: ShowEnding via EndingDirector id=\(spec.id) asset=\(spec.imageAsset) full=\(spec.fullLayout)\n") }
     }
 
+    /// DGScript.cpp:927 HideEnding: fade picture/words + keep black/frame KeepBackSeconds, then drop.
+    private func hideEnding(fade: Double, keep: Double, done: @escaping () -> Void) {
+        EndingDirector.shared.hideEnding(fadeSeconds: CGFloat(max(0.01, fade)), keepBackSeconds: CGFloat(max(0, keep))) { [weak self] in
+            self?.endingDelegated = false
+            self?.endingShowDone = nil
+            done()
+        }
+    }
+
+    /// DGScript.cpp:964 PlayStaffRoll: real staff roll data/layout via G05 CreditsController.
     private func showStaffRoll(_ cmd: ScriptCmd, done: @escaping () -> Void) {
-        dismissStaff()
-        staffDone = nil
+        staffRollDone = done
         let asset = cmd.s(0, "Roll")
-        let host = TouchCatcher(frame: bounds)
-        host.backgroundColor = UIColor(white: 0, alpha: 0.78)
-        host.onTap = { [weak self] _ in self?.dismissStaff() }
-        let l = UILabel(frame: CGRect(x: 160, y: 120, width: 1600, height: 840))
-        l.numberOfLines = 0
-        l.textAlignment = .center
-        l.font = FontBook.shared.font(path: "Font_Heading", size: 38)
-        l.textColor = .white
-        l.text = "STAFF ROLL\n\n" + staffText(asset: asset) + "\n\n(tap to continue)"
-        host.addSubview(l)
-        staffView = host
-        staffDone = done
-        addSubview(host)
-        bringSubviewToFront(fadeLayer)
-        if autoPlay || dgFast {
-            let g = gen
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                guard let self = self, self.gen == g else { return }
-                self.dismissStaff()
-            }
+        let fade = CGFloat(cmd.f(1, "FadeSeconds", 0.5))
+        let wait = cmd.b(2, "Wait", true)
+        let ok = CreditsController.shared.presentStaffRoll(on: self, asset: asset, fadeSeconds: fade, wait: wait, autoMode: autoPlay) { [weak self] in
+            guard let self = self else { return }
+            self.staffRollDone = nil
+            done()
+        }
+        if !ok {
+            staffRollDone = nil
+            done()
         }
     }
 
@@ -815,8 +770,8 @@ final class EventScene: UIView, ScriptHost, DGRemoteTouchable {
             save_run()
             done(); return true
         case "ShowEnding":
-            showEnding(cmd)
-            done(); return true
+            showEnding(cmd, done: done)
+            return true
         case "HideEnding":
             hideEnding(fade: cmd.f(0, "FadeSeconds", 0.3), keep: cmd.f(1, "KeepBackSeconds", 0), done: done)
             return true

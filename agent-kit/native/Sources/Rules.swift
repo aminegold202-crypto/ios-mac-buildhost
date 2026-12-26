@@ -509,6 +509,7 @@ func progress_load() {
     if ProcessInfo.processInfo.environment["DG_RESET_PROGRESS"] != nil {
         dgProgress = DGProgressData()
         UserDefaults.standard.removeObject(forKey: dgProgressKey)
+        EndingGalleryStore.clear()
         return
     }
     if let d = UserDefaults.standard.data(forKey: dgProgressKey), let p = try? JSONDecoder().decode(DGProgressData.self, from: d) { dgProgress = p }
@@ -522,6 +523,7 @@ func progress_save() {
 func progress_clear() {
     dgProgress = DGProgressData()
     UserDefaults.standard.removeObject(forKey: dgProgressKey)
+    EndingGalleryStore.clear()
 }
 
 func progress_has_save() -> Bool { dgProgress.bStarted }

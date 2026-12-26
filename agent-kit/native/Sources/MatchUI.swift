@@ -2123,15 +2123,11 @@ final class BattleView: UIView, DGPlatformSuspendable {
         case 2:
             if G.lives <= 0 {
                 // DGMatch.cpp:150: CS_EVENT_020_00 -> CS_Battle_GameOver (ending 1) -> Growth over -> Title.
+                // G05: WB_Ending card / HideEnding via EndingDirector (G04 EventScene delegates the script
+                // commands to it; the non-script fallback drives presentGameOverEnding directly).
                 let flags: [String: Double] = ["bOverkill": 0, "bSealed": 0]
-                let finishGameOver = { [weak self] in
+                let showGrowth = { [weak self] in
                     guard let self = self, !self.cancelled else { return }
-                    // Normal path: CS_Battle_GameOver's AchieveEnding(1) already recorded it. Fallback only
-                    // if the script was unavailable or did not reach it.
-                    if ((G.endings >> 1) & 1) == 0 || !dgProgress.endings.contains(1) { progressionAchieveEnding(1) }
-                    save_run()
-                    rules_trace("game_over ending=1")
-                    dgLog("Match: game over ending=1 lives=\(G.lives) run_xp=\(G.run_xp) xp=\(G.xp)\n")
                     self.growth(retry: "", bLeftOnly: false, bOver: true) { [weak self] result in
                         guard let self = self, !self.cancelled else { return }
                         if G.challenge { native_new_challenge() } else { native_new_game(G.difficulty) }
@@ -2147,16 +2143,35 @@ final class BattleView: UIView, DGPlatformSuspendable {
                         }
                     }
                 }
+                let finishGameOverState = { [weak self] in
+                    guard let self = self, !self.cancelled else { return }
+                    // Normal script path: CS_Battle_GameOver's AchieveEnding(1) already recorded it.
+                    // Fallback only if the script was unavailable or did not reach it.
+                    if ((G.endings >> 1) & 1) == 0 || !dgProgress.endings.contains(1) { progressionAchieveEnding(1) }
+                    save_run()
+                    rules_trace("game_over ending=1")
+                    dgLog("Match: game over ending=1 lives=\(G.lives) run_xp=\(G.run_xp) xp=\(G.xp)\n")
+                }
                 if postMatchEvent != nil {
-                    postMatchThen(["CS_EVENT_020_00", "CS_Battle_GameOver"], flags: flags) { finishGameOver() }
+                    // CS_EVENT_020_00 + CS_Battle_GameOver run their real script rows: AchieveEnding(1),
+                    // ShowEnding T_ENDING_000 -> Next -> FadeIn/SetBGMVolume/Wait 2.0 -> WaitNext ->
+                    // HideEnding .3/.2 (delegated to EndingDirector by EventScene), then Growth over.
+                    postMatchThen(["CS_EVENT_020_00", "CS_Battle_GameOver"], flags: flags) { [weak self] in
+                        finishGameOverState()
+                        showGrowth()
+                    }
                 } else {
-                    // Fallback: CS_EVENT_020_00:0-2,17-18 audio, then the CS_Battle_GameOver ending state.
+                    // Fallback: CS_EVENT_020_00:0-2,17-18 audio + CS_Battle_GameOver ending via EndingDirector
+                    // (AchieveEnding(1) -> ShowEnding T_ENDING_000 -> hold -> WaitNext -> HideEnding .3/.2 -> Growth).
                     AudioEngine.shared.musicLevel(0, duration: 0.3)
                     AudioEngine.shared.playSE("me004", ui: true)
                     AudioEngine.shared.playSE("Playerlimit", ui: true)
                     AudioEngine.shared.scriptPlayBGM("bgm200", fadeIn: 1, fadeOut: 1, keepAfterScript: true)
-                    AudioEngine.shared.musicLevel(0.3, duration: 0.3)
-                    finishGameOver()
+                    AudioEngine.shared.musicLevel(1, duration: 0.5)
+                    finishGameOverState()
+                    if !EndingDirector.shared.presentGameOverEnding(onDone: showGrowth) {
+                        showGrowth()
+                    }
                 }
             } else {
                 // DGMatch.cpp:151: CS_Battle_Lose -> StartSearchMode(false) -> SearchSetup(false) ->
