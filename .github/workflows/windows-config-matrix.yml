@@ -1,0 +1,38 @@
+name: windows-config-matrix
+run-name: "windows-config-matrix isolate instruction/skill/workspace free-limit trigger"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Restore OpenCode/REA cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: 'C:\npm\prefix'
+          key: windows-rdp-tools-v1
+      - name: Install OpenCode CLI and REA
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/setup-opencode.ps1
+      - name: Configure REA for OpenCode
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/configure-rea.ps1
+      - name: Install agent kit
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/install-agent-kit.ps1 -KitDir "$env:GITHUB_WORKSPACE\agent-kit" -RdpUser "RDP"
+      - name: Run config matrix
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/diag-config-matrix.ps1
