@@ -320,17 +320,27 @@ if (-not (Test-Path -LiteralPath $terminalHelperSrc)) {
 }
 Copy-Item -LiteralPath $terminalHelperSrc -Destination $terminalHelperPath -Force
 
-$shortcutPaths = @(
-  (Join-Path $userHome "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\OpenCodeAgentTerminal.lnk"),
-  (Join-Path $userHome "Desktop\OpenCodeAgentTerminal.lnk")
-)
 $terminalArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$terminalHelperPath`" -AgentNumber $AgentNumber -WorkDir `"$WorkDir`""
-foreach ($lnkPath in $shortcutPaths) {
+# Public Desktop is visible in every session/profile, including the host-suffixed RDP
+# profile (C:\Users\RDP.runnervm4wwbs) that the scheduler may only create after logon.
+$desktopDirs = @("C:\Users\Public\Desktop")
+$startupDirs = @()
+foreach ($u in @(Get-ChildItem "C:\Users" -Directory -ErrorAction SilentlyContinue)) {
+  $desktopDirs += (Join-Path $u.FullName "Desktop")
+  $startupDirs += (Join-Path $u.FullName "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")
+}
+$desktopDirs += (Join-Path $userHome "Desktop")
+$startupDirs += (Join-Path $userHome "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")
+$desktopDirs = @($desktopDirs | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
+$startupDirs = @($startupDirs | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
+
+function Install-TerminalShortcut {
+  param([string]$LnkPath)
   try {
-    $lnkDir = Split-Path -Parent $lnkPath
+    $lnkDir = Split-Path -Parent $LnkPath
     New-Item -ItemType Directory -Force -Path $lnkDir | Out-Null
     $ws = New-Object -ComObject WScript.Shell
-    $sc = $ws.CreateShortcut($lnkPath)
+    $sc = $ws.CreateShortcut($LnkPath)
     $sc.TargetPath = $psExe
     $sc.Arguments = $terminalArgs
     $sc.WorkingDirectory = $WorkDir
@@ -338,10 +348,33 @@ foreach ($lnkPath in $shortcutPaths) {
     $sc.Description = "OpenCode agent-$AgentNumber live task terminal"
     $sc.IconLocation = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe,0"
     $sc.Save()
-    Write-Host "Terminal shortcut installed: $lnkPath"
+    Write-Host "Terminal shortcut installed: $LnkPath"
   } catch {
-    Write-Host "WARNING: could not create terminal shortcut ${lnkPath}: $($_.Exception.Message)"
+    Write-Host "WARNING: could not create terminal shortcut ${LnkPath}: $($_.Exception.Message)"
   }
+}
+
+foreach ($d in $desktopDirs) {
+  Install-TerminalShortcut (Join-Path $d "OpenCode Live Agent $AgentNumber.lnk")
+  Install-TerminalShortcut (Join-Path $d "OpenCodeAgentTerminal.lnk")
+}
+foreach ($d in $startupDirs) {
+  Install-TerminalShortcut (Join-Path $d "OpenCodeAgentTerminal.lnk")
+}
+
+# Auto-open the live TUI when the RDP user logs in (their session is separate from the
+# runneradmin console session). Interactive task runs in whichever session RDP owns.
+$rdpTaskName = "OpenCodeRdpTerminal"
+try {
+  $rdpAction = New-ScheduledTaskAction -Execute $psExe -Argument $terminalArgs -WorkingDirectory $WorkDir
+  $rdpTrigger = New-ScheduledTaskTrigger -AtLogOn -User $RdpUser
+  $rdpPrincipal = New-ScheduledTaskPrincipal -UserId $RdpUser -LogonType Interactive -RunLevel Highest
+  $rdpSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName $rdpTaskName -Action $rdpAction -Trigger $rdpTrigger -Principal $rdpPrincipal -Settings $rdpSettings -Force | Out-Null
+  try { Start-ScheduledTask -TaskName $rdpTaskName } catch {}
+  Write-Host "Visible RDP terminal task: $rdpTaskName (user=$RdpUser)"
+} catch {
+  Write-Host "WARNING: could not register visible RDP terminal task: $($_.Exception.Message)"
 }
 
 # Visible terminal on the active console desktop (runneradmin). The workflow runner
