@@ -1,0 +1,43 @@
+name: windows-warp-probe
+run-name: "windows-warp-probe egress"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Test Cloudflare WARP egress change
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          function Get-IP { try { return (Invoke-RestMethod -Uri 'https://api.ipify.org?format=json' -TimeoutSec 15).ip } catch { return "ERR: $($_.Exception.Message)" } }
+          Write-Host "IP before: $(Get-IP)"
+          $msi = "$env:RUNNER_TEMP\warp.msi"
+          try {
+            Invoke-WebRequest -Uri "https://1111-releases.cloudflareclient.com/win/Cloudflare_WARP_Release-x64.msi" -OutFile $msi -TimeoutSec 120 -UseBasicParsing
+            Write-Host "MSI size: $((Get-Item $msi).Length)"
+          } catch { Write-Host "download err: $($_.Exception.Message)" }
+          if (Test-Path $msi) {
+            $p = Start-Process msiexec.exe -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart") -PassThru -Wait
+            Write-Host "msiexec exit: $($p.ExitCode)"
+          }
+          $warp = "C:\Program Files\Cloudflare\Cloudflare WARP\warp-cli.exe"
+          if (-not (Test-Path $warp)) { $warp = (Get-ChildItem "C:\Program Files" -Recurse -Filter warp-cli.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+          Write-Host "warp-cli: $warp"
+          if ($warp -and (Test-Path $warp)) {
+            & $warp --version 2>&1 | ForEach-Object { Write-Host "ver: $_" }
+            & $warp --accept-tos registration new 2>&1 | ForEach-Object { Write-Host "reg: $_" }
+            Start-Sleep -Seconds 3
+            & $warp connect 2>&1 | ForEach-Object { Write-Host "connect: $_" }
+            Start-Sleep -Seconds 8
+            & $warp status 2>&1 | ForEach-Object { Write-Host "status: $_" }
+            Write-Host "IP after: $(Get-IP)"
+            try { Write-Host "trace: $((Invoke-RestMethod -Uri 'https://www.cloudflare.com/cdn-cgi/trace' -TimeoutSec 15 | Out-String).Trim() -replace "`n"," | ")" } catch { Write-Host "trace err: $($_.Exception.Message)" }
+          }
+          Write-Host "WARP_PROBE_DONE"
