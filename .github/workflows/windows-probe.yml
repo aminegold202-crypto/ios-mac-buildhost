@@ -1,0 +1,61 @@
+name: windows-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Probe OpenCode free-model limits on Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          Write-Host "IP: $((Invoke-RestMethod -Uri 'https://api.ipify.org?format=json' -TimeoutSec 20).ip)"
+          $prefix = "C:\npm\prefix"
+          $env:PATH = "$prefix;$env:PATH"
+          npm.cmd install -g --prefix $prefix "--allow-scripts=@opencode/cli" "@opencode/cli@2.6.7" 2>&1 | Select-Object -Last 4 | ForEach-Object { Write-Host "npm: $_" }
+          $exe = Join-Path $prefix "node_modules\@opencode\cli\bin\opencode.exe"
+          if (-not (Test-Path $exe)) { $exe = (Get-ChildItem $prefix -Recurse -Filter opencode.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+          Write-Host "exe=$exe"
+          & $exe --version 2>&1 | ForEach-Object { Write-Host "version: $_" }
+          $cfgDir = Join-Path $env:USERPROFILE ".config\opencode"
+          New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+          $cfg = '{"$schema":"https://opencode.ai/config.json","model":"opencode/deepseek-v4.1-flash-free#max","permissions":[{"action":"*","resource":"*","effect":"allow"}]}'
+          [IO.File]::WriteAllText((Join-Path $cfgDir "opencode.json"), $cfg)
+          $work = Join-Path $env:RUNNER_TEMP "probe-work"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Set-Location $work
+          $ErrorActionPreference = "Continue"
+          foreach ($m in @("opencode/deepseek-v4.1-flash-free#max","opencode/deepseek-v4.1-flash-free#high","opencode/deepseek-v4.1-flash-free","opencode/big-pickle")) {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $outFile = Join-Path $env:RUNNER_TEMP ("probe-" + ($m -replace '[:/]','_') + ".out")
+            $p = Start-Process -FilePath $exe -ArgumentList @("run","--standalone","--model",$m,"Reply with exactly: PROBE_OK") -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError ($outFile + ".err")
+            if (-not $p.WaitForExit(90000)) { try { $p.Kill($true) } catch {}; Write-Host "MODEL $m TIMEOUT 90s" }
+            else { Write-Host "MODEL $m rc=$($p.ExitCode) sec=$([math]::Round($sw.Elapsed.TotalSeconds,1))" }
+            foreach ($f in @($outFile, ($outFile + ".err"))) {
+              if (Test-Path $f) { Get-Content -Raw $f -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Write-Host "  OUT: $((($_ -replace '\x1b\[[0-9;]*m','') -replace '\r?\n',' | ').Substring(0, [Math]::Min(900, (($_ -replace '\x1b\[[0-9;]*m','') -replace '\r?\n',' | ').Length)))" } }
+            }
+          }
+          Write-Host "=== python raw HTTP to opencode.ai ==="
+          @'
+import urllib.request, urllib.error, json, time, uuid
+url='https://opencode.ai/inference/openai/v1/chat/completions'
+for model,effort in [('deepseek-v4.1-flash-free','max'),('deepseek-v4.1-flash-free','high'),('big-pickle',None)]:
+    body={'model':model,'messages':[{'role':'user','content':'Reply exactly: RAW_OK'}],'stream':True,'max_completion_tokens':20}
+    if effort: body['reasoning_effort']=effort
+    h={'Content-Type':'application/json','Authorization':'Bearer public','User-Agent':'opencode/latest/2.6.7/cli','x-opencode-client':'cli','x-opencode-project':uuid.uuid4().hex+uuid.uuid4().hex[:8],'x-opencode-session':'ses_'+uuid.uuid4().hex,'x-opencode-session-id':'ses_'+uuid.uuid4().hex,'x-session-affinity':'ses_'+uuid.uuid4().hex,'x-session-id':'ses_'+uuid.uuid4().hex,'Accept':'*/*','Accept-Encoding':'gzip, deflate, br, zstd'}
+    req=urllib.request.Request(url,data=json.dumps(body).encode(),headers=h,method='POST')
+    try:
+        with urllib.request.urlopen(req,timeout=30) as r:
+            print('RAW',model,effort,r.status,r.read(150))
+    except urllib.error.HTTPError as e:
+        print('RAW',model,effort,'HTTP',e.code,'retry',e.headers.get('Retry-After'),e.read(250))
+    except Exception as e:
+        print('RAW',model,effort,'ERR',repr(e))
+'@ | Set-Content -Path (Join-Path $env:RUNNER_TEMP "probe_http.py") -Encoding utf8
+          python (Join-Path $env:RUNNER_TEMP "probe_http.py") 2>&1 | ForEach-Object { Write-Host $_ }
