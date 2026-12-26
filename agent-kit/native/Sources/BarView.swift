@@ -43,6 +43,8 @@ final class FamMoviePlayer {
     private(set) var currentName: String = ""
     private(set) var currentLoop = false
     private(set) var isPlaying = false
+    private var dgSuspendSavedPlaying = false
+    private var dgSuspended = false
     var onEnded: ((String) -> Void)?
     let moviesDir: URL
 
@@ -95,7 +97,7 @@ final class FamMoviePlayer {
             guard let self = self else { return }
             if self.currentLoop {
                 self.player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
-                    self.player.play()
+                    if !self.dgSuspended { self.player.play() }
                 }
             } else {
                 self.isPlaying = false
@@ -104,19 +106,43 @@ final class FamMoviePlayer {
         }
         player.replaceCurrentItem(with: it)
         player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
-        player.play()
-        isPlaying = true
+        if dgSuspended {
+            // Opened while the app is suspended: hold playback until dgResumePlayback.
+            isPlaying = true
+            dgSuspendSavedPlaying = true
+        } else {
+            player.play()
+            isPlaying = true
+            dgSuspendSavedPlaying = false
+        }
     }
 
     private func stopInternal() {
         player.pause()
         isPlaying = false
+        dgSuspendSavedPlaying = false
         if let o = endObserver { NotificationCenter.default.removeObserver(o); endObserver = nil }
         output = nil
         item = nil
         lastPixelBuffer = nil
         lastTexture = nil
         lastCVMetal = nil
+    }
+
+    // G14 platform suspend/resume: hold the Fam movie where it is and continue on return.
+    func dgSuspendPlayback() {
+        dgSuspended = true
+        guard !dgSuspendSavedPlaying else { return }
+        if isPlaying {
+            dgSuspendSavedPlaying = true
+            player.pause()
+        }
+    }
+    func dgResumePlayback() {
+        dgSuspended = false
+        guard dgSuspendSavedPlaying else { return }
+        dgSuspendSavedPlaying = false
+        if isPlaying && player.currentItem != nil { player.play() }
     }
 
     func stop() {
@@ -144,7 +170,7 @@ final class FamMoviePlayer {
 
 // MARK: - BarStageView (3D event scene)
 
-final class BarStageView: MTKView, MTKViewDelegate {
+final class BarStageView: MTKView, MTKViewDelegate, DGPlatformSuspendable {
     private var renderer: BarRenderer?
     private(set) var fam: FamMoviePlayer?
 
@@ -177,6 +203,17 @@ final class BarStageView: MTKView, MTKViewDelegate {
     private static let glassLoopNums = ["0001", "0004", "0007", "0010"]
     private static let glassLoopEnds: [Float] = [0.12, 0.24, 0.36, 0.48]
     var glassActive: Bool { glassSpawn >= 0 }
+
+    // DGMatch.cpp WallGlow (G07 + G08): while picking a glass (bWallLoop) the bottle wall light runs a
+    // .5 s curve 1 -> .3 in .1 s then .3 -> 1 in .4 s; otherwise it is steady (K = 1).
+    var wallLoop = false {
+        didSet {
+            if wallLoop != oldValue { wallT = 0 }
+            if !wallLoop { wallGlowK = 1.0 }
+        }
+    }
+    private var wallT: Float = 0
+    private var wallGlowK: Float = 1.0
 
     // camera rig (UE coordinates: cm; angles degrees)
     var rigBaseUE = SIMD3<Float>(0, 40, 170)
@@ -219,6 +256,8 @@ final class BarStageView: MTKView, MTKViewDelegate {
     /// UDGGameMenu pause (SetGamePaused): keep drawing the frozen scene (no elapsed/tween advance).
     /// Named dgPaused (not `paused`) to avoid clashing with MTKView.paused in the iOS 26 simulator SDK.
     var dgPaused = false
+    /// G14: snapshot of (dgPaused, isPaused) across a platform suspend.
+    private var dgSuspendSavedPaused: (dg: Bool, mtk: Bool)? = nil
     private var elapsed: Float = 0
     private var started = false
     private var loggedOnce = false
@@ -256,6 +295,23 @@ final class BarStageView: MTKView, MTKViewDelegate {
             _ = r
         }
         lastTime = CACurrentMediaTime()
+    }
+
+    // G14 platform suspend/resume: stop the MTKView draw loop and Fam movie, restore prior pause state.
+    func dgPlatformSuspend() {
+        guard dgSuspendSavedPaused == nil else { return }
+        dgSuspendSavedPaused = (dgPaused, isPaused)
+        dgPaused = true
+        isPaused = true
+        fam?.dgSuspendPlayback()
+    }
+    func dgPlatformResume() {
+        guard let saved = dgSuspendSavedPaused else { return }
+        dgSuspendSavedPaused = nil
+        lastTime = CACurrentMediaTime()
+        dgPaused = saved.dg
+        isPaused = saved.mtk
+        fam?.dgResumePlayback()
     }
 
     // MARK: camera API
@@ -471,6 +527,9 @@ final class BarStageView: MTKView, MTKViewDelegate {
 
     func setDof(_ v: Float) { renderer?.setDof(v) }
 
+    /// bWallLoop from DGDirector::PickGlass: true while the glass choice is open (resets WallT = 0), false after.
+    func setWallGlowLoop(_ on: Bool) { wallLoop = on }
+
     func setVignette(_ v: Float, duration: Double) {
         vignetteFrom = vignetteCur
         vignetteTarget = v
@@ -545,6 +604,18 @@ final class BarStageView: MTKView, MTKViewDelegate {
         state.extraVignette = vignetteCur
         state.specialEffects = Settings.shared.specialEffect
         state.darken = darkenCur
+        // WallGlow K curve (exact DGMatch.cpp 325-330 WallGlow): only advances while picking a glass (bWallLoop)
+        // and special effects are on; K = Lerp(.3, 1, WallT < .1 ? 1 - WallT/.1 : (WallT - .1)/.4).
+        // Special Effects OFF keeps the wall light steady at its calibrated base (K = 1).
+        if wallLoop && state.specialEffects {
+            wallT = (wallT + dt).truncatingRemainder(dividingBy: 0.5)
+            let a: Float = wallT < 0.1 ? 1 - wallT / 0.1 : (wallT - 0.1) / 0.4
+            wallGlowK = 0.3 + 0.7 * min(max(a, 0), 1)
+        } else {
+            wallT = 0
+            wallGlowK = 1.0
+        }
+        state.wallGlowK = wallGlowK
         if let d = ProcessInfo.processInfo.environment["DG_BARMODE"], let v = Int(d) { state.debugMode = v }
         if !loggedOnce {
             loggedOnce = true
@@ -571,6 +642,9 @@ final class BarStageView: MTKView, MTKViewDelegate {
                 S *= (1 - famMove.nearBy)
             }
         }
+        // M_DG_Dof FocalDistance: Fam billboard distance projected on the camera forward axis (metres)
+        let famPosM = SIMD3<Float>(P.x, P.z, P.y) * 0.01
+        state.focusDistance = max(dot(famPosM - eye, fw), 0.01)
         if famVisible && !famHidden, let f = fam {
             let tex = f.texture()
             if let t = tex {

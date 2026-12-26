@@ -94,33 +94,40 @@ final class BarWalkController: UIView, DGRemoteTouchable {
     var yaw: Float = -160                  // OP_EnterBar yaw
     var pitch: Float = 0
     private var vel = SIMD2<Float>(0, 0)
-    var enabled = false
+    var enabled = false {
+        didSet {
+            guard enabled != oldValue else { return }
+            if enabled {
+                // DGUI.cpp:222: entering walk (bCaptured false->true) stamps CaptureT and clears Moved.
+                captureT = CACurrentMediaTime()
+            } else {
+                clearInput()
+            }
+            // DGTouch::Draw shows/hides the stick ring + menu corner while walking (and when it ends).
+            setNeedsDisplay()
+        }
+    }
     var speedMul: Float = 1.0
     var fovX: Float = 69
     var autoMode = 0
     var onMoved: (() -> Void)?
     var onReach: (() -> Void)?
+    /// G14 hooks: DGTouch.cpp:63 Up -> LeftMouseButton -> ADGWalker::Key -> Examine(At); Menu job -> HandleKey(Tab).
+    /// The port's opening walk has no examine interaction or game-menu overlay yet; Flow wires these to log+disclose.
+    var onTap: ((CGPoint) -> Void)?
+    var onMenuTap: ((CGPoint) -> Void)?
     private var startPos = SIMD2<Float>(539.6, 17.7)
     private var movedFired = false
     private var reachedFired = false
 
-    // touch input
-    private var stickTouch: UITouch?
-    private var lookTouch: UITouch?
-    private var remoteStickId: Int?
-    private var remoteLookId: Int?
-    private var stickCenter = CGPoint.zero
-    private var stickVec = SIMD2<Float>(0, 0)   // (forward, right)
-    private var showStick = false
-    private var lookLast = CGPoint.zero
-    private let stickRadius: CGFloat = 110
-    /// Original ADGWalker look: mouse moved * 0.07 * (Steps[idx] * 3.75) (DGSearch.cpp:66).
-    /// Touch drag uses the same relative scale as the previously tuned 0.20 deg/pt at the
-    /// default LookSensitivity 30 (Steps[2]=0.6 -> 2.25); setting changes apply live.
-    private var lookSens: Float {
-        let base = Settings.lookSensitivitySteps[2] * Settings.lookSensitivityScale
-        return 0.20 * Settings.shared.lookSensitivityFactor / base
-    }
+    // touch input (G14: FDGTouch multi-finger router — left 42% Walk stick, right Look drag, top-right Menu, short tap)
+    private let router = DGInputRouter()
+    private var localTouchIds: [ObjectIdentifier: Int] = [:]
+    private var nextTouchId = 1
+    private var captureT: CFTimeInterval = 0
+    private var dgSuspended = false
+    /// Original ADGWalker look: mouse Moved * 0.07 * (Steps[idx] * 3.75) (DGSearch.cpp:66-67).
+    private var lookSens: Float { Settings.shared.lookDegreesPerPoint }
     private var lookInvert: Float { Settings.shared.lookInvertFactor }
 
     // scripted walk for simulator verification (DG_WALKAUTO=1)
@@ -145,6 +152,7 @@ final class BarWalkController: UIView, DGRemoteTouchable {
     func start() {
         guard displayLink == nil else { return }
         lastTime = CACurrentMediaTime()
+        captureT = lastTime
         let dl = CADisplayLink(target: self, selector: #selector(frameTick))
         dl.add(to: .main, forMode: .common)
         displayLink = dl
@@ -153,11 +161,13 @@ final class BarWalkController: UIView, DGRemoteTouchable {
     override func removeFromSuperview() {
         displayLink?.invalidate()
         displayLink = nil
-        stickTouch = nil
-        lookTouch = nil
-        remoteStickId = nil
-        remoteLookId = nil
+        clearInput()
         super.removeFromSuperview()
+    }
+
+    private func clearInput() {
+        router.clear()
+        localTouchIds.removeAll()
     }
 
     deinit { displayLink?.invalidate() }
@@ -174,108 +184,103 @@ final class BarWalkController: UIView, DGRemoteTouchable {
         bar?.setRig(baseUE: SIMD3<Float>(pos.x, pos.y, Self.actorZ + Self.eyeUp), yaw: yaw, pitch: pitch, fov: fovX)
     }
 
-    // MARK: touch controls (left half: virtual stick; right half: drag look)
+    // MARK: touch controls (G14 — FDGTouch.cpp:42-67: left 42% stick, right drag look, corner menu, short tap)
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard enabled, !dgSuspended else { return }
+        let now = CACurrentMediaTime()
         for t in touches {
-            let p = t.location(in: self)
-            if p.x < bounds.width * 0.5 {
-                if stickTouch == nil {
-                    stickTouch = t
-                    stickCenter = p
-                    stickVec = .zero
-                    showStick = true
-                    updateStick(p)
-                    setNeedsDisplay()
-                }
-            } else if lookTouch == nil {
-                lookTouch = t
-                lookLast = p
-            }
+            let oid = ObjectIdentifier(t)
+            if localTouchIds[oid] != nil { continue }
+            let id = nextTouchId
+            nextTouchId += 1
+            localTouchIds[oid] = id
+            router.down(id: id, point: t.location(in: self), in: bounds.size, now: now)
         }
+        setNeedsDisplay()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard enabled, !dgSuspended else { return }
         for t in touches {
-            if let st = stickTouch, t === st {
-                updateStick(t.location(in: self))
-                setNeedsDisplay()
-            } else if let lt = lookTouch, t === lt {
-                let p = t.location(in: self)
-                let dx = Float(p.x - lookLast.x), dy = Float(p.y - lookLast.y)
-                lookLast = p
-                applyLook(dx: dx, dy: dy)
-            }
+            guard let id = localTouchIds[ObjectIdentifier(t)] else { continue }
+            let job = router.fingers[id]?.job
+            let res = router.move(id: id, point: t.location(in: self), in: bounds.size)
+            if job == .walk { setNeedsDisplay() }
+            applyLookDelta(res.lookDelta)
         }
     }
 
-    /// Apply a look drag in stage points (right dx, down dy). Original ADGWalker.Tick:
+    /// DGSearch.cpp:66-69: touch Move added `By / S * .6` to the mouse accumulator (DGInputRouter.move
+    /// already carries the .6), which the walker applies as `Moved * .07 * (Steps[idx] * 3.75)`.
+    private func applyLookDelta(_ d: CGPoint) {
+        guard d.x != 0 || d.y != 0 else { return }
+        // DGSearch.cpp:67 / UDGUI::Mouse: the first .25 s after entering walking drops look movement.
+        guard CACurrentMediaTime() > captureT + 0.25 else { return }
+        applyLook(dx: Float(d.x), dy: Float(d.y))
+    }
+
+    /// Apply a look drag in mouse-accumulator points (right dx, down dy). Original ADGWalker.Tick:
     /// Yaw += L.X; Pitch = clamp(Pitch - L.Y * Inv, -89, 89) with Sens = Steps[idx] * 3.75.
+    /// (DG_WALKLOOK uses this same entry point.)
     func applyLook(dx: Float, dy: Float) {
         yaw += dx * lookSens
         pitch = min(89, max(-89, pitch - dy * lookSens * lookInvert))
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches, cancelled: false) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { endTouches(touches, cancelled: true) }
 
-    private func endTouches(_ touches: Set<UITouch>) {
+    private func endTouches(_ touches: Set<UITouch>, cancelled: Bool) {
+        let now = CACurrentMediaTime()
+        var wasWalk = false
         for t in touches {
-            if let st = stickTouch, t === st {
-                stickTouch = nil
-                stickVec = .zero
-                showStick = false
-                setNeedsDisplay()
-            } else if let lt = lookTouch, t === lt {
-                lookTouch = nil
-            }
+            guard let id = localTouchIds.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+            if router.fingers[id]?.job == .walk { wasWalk = true }
+            let res = router.up(id: id, cancelled: cancelled, now: now)
+            handleUp(res)
+        }
+        if wasWalk {
+            setNeedsDisplay()
         }
     }
 
-    private func updateStick(_ p: CGPoint) {
-        let dx = Float(p.x - stickCenter.x), dy = Float(p.y - stickCenter.y)
-        let r = Float(stickRadius)
-        var v = SIMD2<Float>(-dy / r, dx / r) // forward, right
-        let m = simd_length(v)
-        if m > 1 { v /= m }
-        stickVec = v
-    }
+    // MARK: remote touch (live viewer uses the same FDGTouch router; ids are mapped to negative keys)
 
-    // MARK: remote touch (live viewer: left half = stick, right half = drag look)
+    private static func remoteKey(_ id: Int) -> Int { -1 - id }
 
     func dgRemoteTouchBegan(id: Int, point p: CGPoint) {
-        if p.x < bounds.width * 0.5 {
-            if remoteStickId == nil, stickTouch == nil {
-                remoteStickId = id
-                stickCenter = p
-                stickVec = .zero
-                showStick = true
-                updateStick(p)
-                setNeedsDisplay()
-            }
-        } else if remoteLookId == nil, lookTouch == nil {
-            remoteLookId = id
-            lookLast = p
-        }
+        guard enabled, !dgSuspended else { return }
+        router.down(id: Self.remoteKey(id), point: p, in: bounds.size)
+        setNeedsDisplay()
     }
     func dgRemoteTouchMoved(id: Int, point p: CGPoint) {
-        if remoteStickId == id {
-            updateStick(p)
-            setNeedsDisplay()
-        } else if remoteLookId == id {
-            let dx = Float(p.x - lookLast.x), dy = Float(p.y - lookLast.y)
-            lookLast = p
-            applyLook(dx: dx, dy: dy)
-        }
+        guard enabled, !dgSuspended else { return }
+        let rid = Self.remoteKey(id)
+        guard let job = router.fingers[rid]?.job else { return }
+        let res = router.move(id: rid, point: p, in: bounds.size)
+        if job == .walk { setNeedsDisplay() }
+        applyLookDelta(res.lookDelta)
     }
     func dgRemoteTouchEnded(id: Int, point p: CGPoint, cancelled: Bool) {
-        if remoteStickId == id {
-            remoteStickId = nil
-            stickVec = .zero
-            showStick = false
+        let rid = Self.remoteKey(id)
+        let wasWalk = router.fingers[rid]?.job == .walk
+        let res = router.up(id: rid, cancelled: cancelled)
+        if wasWalk {
             setNeedsDisplay()
-        } else if remoteLookId == id {
-            remoteLookId = nil
+        }
+        handleUp(res)
+    }
+
+    private func handleUp(_ res: DGInputRouter.UpResult) {
+        guard enabled else { return }
+        switch res {
+        case .none:
+            break
+        case .click(let p):
+            onTap?(p)
+        case .menu(let p):
+            onMenuTap?(p)
         }
     }
 
@@ -293,7 +298,7 @@ final class BarWalkController: UIView, DGRemoteTouchable {
     private func update(_ dt: Float) {
         if enabled && autoMode != 0 { updateAuto(dt) }
 
-        var input = stickVec
+        var input = router.stick
         if autoMode != 0 { input = autoVec }
         var mag = simd_length(input)
         if mag > 1 { input /= mag; mag = 1 }
@@ -384,19 +389,55 @@ final class BarWalkController: UIView, DGRemoteTouchable {
         return v
     }
 
-    // MARK: joystick visual
+    // MARK: touch overlay (DGTouch.cpp:72-97 Draw / Place)
 
     override func draw(_ rect: CGRect) {
-        guard showStick, let ctx = UIGraphicsGetCurrentContext() else { return }
-        let c = stickCenter, R = stickRadius
-        ctx.setFillColor(UIColor(white: 1, alpha: 0.08).cgColor)
-        ctx.fillEllipse(in: CGRect(x: c.x - R, y: c.y - R, width: R * 2, height: R * 2))
-        ctx.setStrokeColor(UIColor(white: 1, alpha: 0.30).cgColor)
+        guard enabled, let ctx = UIGraphicsGetCurrentContext() else { return }
+        let line = UIColor(red: 0.95, green: 0.80, blue: 0.62, alpha: 0.55)
+        let gold = UIColor(red: 0.95, green: 0.80, blue: 0.62, alpha: 0.80)
+        // Top-right Menu button: centre MenuAt(90,80), radius MenuR=46, with 3 bars (DGTouch.cpp:22/86).
+        let mc = CGPoint(x: bounds.width - DGInputRules.menuAt.x, y: DGInputRules.menuAt.y)
+        let mr = DGInputRules.menuR
+        ctx.setFillColor(UIColor(white: 0, alpha: 0.40).cgColor)
+        ctx.fillEllipse(in: CGRect(x: mc.x - mr, y: mc.y - mr, width: mr * 2, height: mr * 2))
+        ctx.setStrokeColor(line.cgColor)
         ctx.setLineWidth(3)
-        ctx.strokeEllipse(in: CGRect(x: c.x - R, y: c.y - R, width: R * 2, height: R * 2))
-        let k = CGPoint(x: c.x + CGFloat(stickVec.y) * R * 0.8, y: c.y - CGFloat(stickVec.x) * R * 0.8)
-        let kr: CGFloat = 36
-        ctx.setFillColor(UIColor(white: 1, alpha: 0.28).cgColor)
+        ctx.strokeEllipse(in: CGRect(x: mc.x - mr, y: mc.y - mr, width: mr * 2, height: mr * 2))
+        ctx.setFillColor(gold.cgColor)
+        for i in 0..<3 {
+            ctx.fill(CGRect(x: mc.x - 19, y: mc.y - 15 + CGFloat(i) * 9, width: 38, height: 5))
+        }
+        // Outer ring Reach (radius 130) under the walk finger, or waiting at lower-left (300, H-290);
+        // inner knob diameter 96 (radius 48) at the clamped finger offset K (DGTouch.cpp:84-85, 94-96).
+        let c = router.walkFrom ?? CGPoint(x: 300, y: bounds.height - 290)
+        let R = DGInputRules.reach
+        let ring = CGRect(x: c.x - R, y: c.y - R, width: R * 2, height: R * 2)
+        ctx.setFillColor(UIColor(white: 0, alpha: 0.25).cgColor)
+        ctx.fillEllipse(in: ring)
+        ctx.setStrokeColor(line.cgColor)
+        ctx.setLineWidth(3)
+        ctx.strokeEllipse(in: ring)
+        let k = CGPoint(x: c.x + router.stickKnob.x, y: c.y + router.stickKnob.y)
+        let kr: CGFloat = 48
+        ctx.setFillColor(UIColor(red: 0.95, green: 0.80, blue: 0.62, alpha: 0.45).cgColor)
         ctx.fillEllipse(in: CGRect(x: k.x - kr, y: k.y - kr, width: kr * 2, height: kr * 2))
+    }
+}
+
+// MARK: - Platform suspend/resume (G14 PlatformLifecycle)
+
+extension BarWalkController: DGPlatformSuspendable {
+    func dgPlatformSuspend() {
+        guard !dgSuspended else { return }
+        dgSuspended = true
+        displayLink?.isPaused = true
+        clearInput()
+        setNeedsDisplay()
+    }
+    func dgPlatformResume() {
+        guard dgSuspended else { return }
+        dgSuspended = false
+        lastTime = CACurrentMediaTime()
+        displayLink?.isPaused = false
     }
 }

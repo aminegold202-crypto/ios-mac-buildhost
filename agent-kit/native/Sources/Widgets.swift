@@ -122,6 +122,10 @@ final class StoryText: UIView {
     var skew: CGFloat = 0.15
     var color = UIColor.white
     var lineSpacing: CGFloat = 0
+    /// WB_MainGame_DialogueText runs at LineHeightPercentage 0.8 with a black 4 px outline
+    /// (OutlineSettings OutlineSize 4, OutlineColor 0) and SkewAmount 0.15 on Font_Main.
+    var lineHeightFactor: CGFloat = 0.8
+    var outlineWidth: CGFloat = 4
     var vCenter = true
     var leftAlign = false
     var revealed = 0
@@ -162,6 +166,8 @@ final class StoryText: UIView {
         }
         let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
+            // G14: the typewriter holds while the app is inactive/background/interrupted.
+            if PlatformLifecycle.shared.suspended { return }
             self.revealed = min(self.totalChars, self.revealed + max(1, Int(cps / 30.0)))
             self.setNeedsDisplay()
             if self.revealed >= self.totalChars { self.finishTyping() }
@@ -213,7 +219,7 @@ final class StoryText: UIView {
         }
         guard !shown.isEmpty else { return }
         let font = FontBook.shared.font(path: fontPath, size: fontSize)
-        let lh = font.lineHeight * 0.95 + lineSpacing
+        let lh = font.lineHeight * lineHeightFactor + lineSpacing
         let totalH = CGFloat(shown.count) * lh - lineSpacing
         // optical offset: glyph cap sits below the line-box top; nudge the block up so caps align with reference
         let y0 = (vCenter ? rect.midY - totalH / 2 : rect.minY) - fontSize * 0.16
@@ -226,7 +232,12 @@ final class StoryText: UIView {
             let shadowAttrs: [NSAttributedString.Key: Any] = [.font: font, .obliqueness: sk,
                                                               .foregroundColor: UIColor(white: 0, alpha: 0.82)]
             (line as NSString).draw(at: CGPoint(x: x + 0.5, y: y + shadowDy), withAttributes: shadowAttrs)
-            let fgAttrs: [NSAttributedString.Key: Any] = [.font: font, .obliqueness: sk, .foregroundColor: color]
+            // black outline (negative strokeWidth = fill + stroke; value is a % of the font size)
+            var fgAttrs: [NSAttributedString.Key: Any] = [.font: font, .obliqueness: sk, .foregroundColor: color]
+            if outlineWidth > 0 {
+                fgAttrs[.strokeColor] = UIColor(white: 0, alpha: 0.92)
+                fgAttrs[.strokeWidth] = -100.0 * outlineWidth / max(fontSize, 1)
+            }
             (line as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: fgAttrs)
         }
     }
@@ -270,6 +281,8 @@ final class FrameMovieView: UIView {
         ended = false
         let t = Timer(timeInterval: 1.0 / Double(max(1, fps)), repeats: true) { [weak self] _ in
             guard let self = self, !self.ended else { return }
+            // G14: frame clips hold while the app is inactive/background/interrupted (no onEnd while away).
+            if PlatformLifecycle.shared.suspended { return }
             if self.idx + 1 < self.frames.count {
                 self.idx += 1
             } else if self.loop {

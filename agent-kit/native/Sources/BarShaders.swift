@@ -13,7 +13,7 @@ struct FrameU {
     float4 fogColor;    // rgb, w = fog density
     float4 fogParams;   // x = height falloff, y = base height, z = max opacity, w = fog height
     float4 ambient;     // rgb, w = env reflection strength
-    float4 misc;        // x = time, y = light count, z = debug mode, w = unused
+    float4 misc;        // x = time, y = light count, z = debug mode, w = legacy falloff coefficient (dist2*k+1)
     float4x4 shadowVP0; // world -> shadow atlas uv(tile) + depth
     float4x4 shadowVP1;
     float4x4 shadowVP2;
@@ -34,7 +34,7 @@ struct ObjectU {
     float4 tint;          // rgb tint, w = alpha
     float4 params0;       // x = roughOverride(<0 none), y = metalOverride(<0 none), z = spec, w = emissive strength
     float4 params1;       // x = normalScale, y = aoStrength, z = roughness bias, w = flags
-    float4 emissiveColor; // rgb
+    float4 emissiveColor; // rgb (unlit flags bit 64: x = pleat phase, y = pleat frequency rad/m, z reserved)
     float4 uv;            // xy scale, zw offset
 };
 
@@ -146,7 +146,25 @@ fragment float4 bar_fragment(VOut in [[stage_in]],
     }
     if (flags & 4u) {
         // Unlit materials are authored in linear scene units like UE; camera exposure applies to them too.
-        return float4(albedo * F.cameraPos.w, alpha);
+        float3 u = albedo * F.cameraPos.w;
+        if ((flags & 64u) != 0u) {
+            // bottlelight_Inst backlight panels (G08): vertical pleat/fabric modulation instead of a flat
+            // fill. Per-panel phase (emissiveColor.x) and frequency (emissiveColor.y, rad/m) come from the
+            // draw call so the 9 panels do not read as one uniform sheet. The original base texture is
+            // not in the pack (PENDING ASSET bottlelight_Inst.T_BottleLight*): procedural approximation.
+            float3 Nh = normalize(float3(in.wnrm.x, 1e-4, in.wnrm.z));
+            float3 Hd = normalize(cross(float3(0.0, 1.0, 0.0), Nh));
+            float coord = dot(in.wpos, Hd);
+            float ph = O.emissiveColor.x;
+            float freq = max(O.emissiveColor.y, 1.0);
+            float s = 0.5 + 0.5 * sin(coord * freq + ph);
+            float s2 = 0.5 + 0.5 * sin(coord * freq * 2.37 + ph * 1.7 + 1.2);
+            // normalised so the mean pleat factor is 1.0 (keeps DG_WALLB / DG_BPALE calibration untouched)
+            float pleat = (0.58 + 0.36 * s + 0.10 * s2) * 1.2345679;
+            float3 hot = float3(1.05, 0.94, 0.90);
+            u *= pleat * mix(float3(1.0), hot, s * 0.5);
+        }
+        return float4(u, alpha);
     }
 
     float3 N = normalize(in.wnrm);
@@ -206,8 +224,9 @@ fragment float4 bar_fragment(VOut in [[stage_in]],
             if (L.spot.z > 0.5) {
                 atten = win / (dist2 + 1.0);
             } else {
-                // legacy falloff (no inverse square): linear-ish smooth falloff
-                atten = win / max(dist2 * 0.15 + 1.0, 1.0);
+                // legacy falloff (no inverse square): linear-ish smooth falloff.
+                // F.misc.w carries the coefficient (0.15 by default, DG_EVK overrides it for tuning).
+                atten = win / max(dist2 * max(F.misc.w, 0.0001) + 1.0, 1.0);
             }
             if (L.pos.w > 1.5) {
                 float cd = dot(-Ldir, normalize(L.dir.xyz));
@@ -405,11 +424,28 @@ fragment float4 dof_blur_frag(FOut in [[stage_in]], texture2d<float> src [[textu
     return float4(c, 1.0);
 }
 
-// composite blurred 3D background with premultiplied crisp Fam layer
-fragment float4 combine_frag(FOut in [[stage_in]], texture2d<float> bg [[texture(0)]], texture2d<float> fam [[texture(1)]]) {
-    float3 b = bg.sample(smp, in.uv).rgb;
-    float4 f = fam.sample(smp, in.uv);
-    float3 c = b * (1.0 - saturate(f.a)) + f.rgb;
+// Depth-of-field composite: blurs only what lies behind the focus plane (G08).
+// Mirrors M_DG_Dof ("DofMode 2 blurs only what lies behind the one in focus"): sharp scene for
+// foreground / focus plane, half-res blurred scene weighted by a circle-of-confusion ramp for
+// everything behind it. D.p = (focusDistance m, coc gain, near, far).
+struct DofU {
+    float4 p;
+};
+fragment float4 combine_frag(FOut in [[stage_in]],
+                             texture2d<float> sharpTex [[texture(0)]],
+                             texture2d<float> blurTex [[texture(1)]],
+                             texture2d<float> depthTex [[texture(2)]],
+                             constant DofU& D [[buffer(0)]]) {
+    float3 sharpC = sharpTex.sample(smp, in.uv).rgb;
+    float3 c = sharpC;
+    if (D.p.y > 0.0001) {
+        float d = depthTex.sample(smp, in.uv).r;
+        // reversed-Z-free Metal depth [0,1] -> view-space distance (m) along the camera axis
+        float viewZ = (D.p.z * D.p.w) / max(D.p.w - d * (D.p.w - D.p.z), 1e-4);
+        // far plane (depth 1) -> viewZ = far -> full blur; near objects (< focus) stay sharp
+        float coc = saturate((viewZ - D.p.x) / max(viewZ, 0.05) * D.p.y);
+        c = mix(sharpC, blurTex.sample(smp, in.uv).rgb, coc);
+    }
     return float4(max(c, 0.0), 1.0);
 }
 
@@ -470,6 +506,10 @@ fragment float4 post_frag(FOut in [[stage_in]], texture2d<float> scene [[texture
     float l = luma(c);
     // saturation
     c = mix(float3(l), c, P.p1.x);
+    // midtone contrast (eventPP ColorContrastMidtones=1.1): S-curve around linear mid-grey 0.18,
+    // masked off in deep shadows and highlights so gain-shadows / white point stay intact
+    float mw = smoothstep(0.02, 0.18, l) * (1.0 - smoothstep(0.55, 0.95, l));
+    c = max(c + (c - 0.18) * (P.p2.x - 1.0) * mw * 1.25, 0.0);
     // shadows: gamma lift + gain
     float sw = 1.0 - smoothstep(0.0, 0.45, l);
     c = pow(max(c, 1e-5), float3(1.0) / max(P.p2.z, 0.01));

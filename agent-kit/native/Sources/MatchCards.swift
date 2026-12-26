@@ -13,14 +13,15 @@ struct MatchCardVM {
 
     // FDGCard::Title / Text / Icon / Need (DGMatchUI.cpp lines 36-54)
     var title: String {
-        let txt = TextDB.shared
-        if num > 100 { return txt.text(table: "Trick", key: String(format: "SYS_00TRK_%d_00_%02d", num, rank + 1)) ?? "" }
-        let a = txt.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_00", num)) ?? ""
-        let b = txt.text(table: "Trick", key: String(format: "SYS_00TRK_00_%02d", rank + 1)) ?? ""
-        return b.isEmpty ? a : "\(a) \(b)"
+        // DGMatchUI.cpp:44-48: FDGCard::Title (Num > 100 own rank row; else Num label + rank label).
+        if num > 100 { return TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%d_00_%02d", num, rank + 1)) }
+        let a = TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_00", num))
+        let b = TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_00_%02d", rank + 1))
+        return a + " " + b
     }
     var text: String {
-        TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_%02d", num, rank + 1)) ?? ""
+        // DGMatchUI.cpp:49: FDGCard::Text.
+        TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_%02d", num, rank + 1))
     }
     var icon: String {
         guard let def = GameData.shared.cardDef(type: type, rank: rank) else { return "T_CARD_I_99_Background" }
@@ -72,6 +73,7 @@ final class MatchHandController {
     private var activeIdx = -1
     private var panelOpen = false
     private var rightDone = false
+    private var rightFocused = false
     private var storedFocusHandler: ((WBNodeView?) -> Void)?
     private var backOverride: (() -> Void)?
     private var rightGen = 0
@@ -119,8 +121,10 @@ final class MatchHandController {
             h.onFocusChange = { [weak self] btn in self?.focusChanged(btn) }
             // UDGRightHand::Ready: NavButton onPress (discard confirm / OnPickGlass)
             if let rh = h.find(s, "WB_ChoiseHandItem_Right"), let nb = h.button(in: rh, named: "NavButton") {
+                nb.needsFocusFirst = true   // UDGButton::bDrops: first tap focuses, next takes it
                 nb.onPress = { [weak self] in
                     guard let self = self, let h = self.host, self.scope != nil else { return }
+                    self.log?("Match: SE ClickHand RightHand\n")
                     if self.bDiscard { self.confirmDiscard(); return }
                     guard !self.rightDone else { return }
                     self.rightDone = true
@@ -130,12 +134,17 @@ final class MatchHandController {
                     }
                     let g = self.rightGen
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                        guard let self = self, self.rightGen == g else { return }
-                        self.log?("Match: SE ClickRightHand2\n")
+                        PlatformLifecycle.shared.whenResumed {
+                            guard let self = self, self.rightGen == g else { return }
+                            AudioEngine.shared.playSE("ClickRightHand2", ui: true)
+                            self.log?("Match: SE ClickRightHand2\n")
+                        }
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                        guard let self = self, self.rightGen == g, self.scope != nil else { return }
-                        self.onPickGlass?()
+                        PlatformLifecycle.shared.whenResumed {
+                            guard let self = self, self.rightGen == g, self.scope != nil else { return }
+                            self.onPickGlass?()
+                        }
                     }
                 }
             }
@@ -160,6 +169,7 @@ final class MatchHandController {
         rightGen += 1
         bDiscard = false; discardMust = 0; discardTicks = []; discardLocked = []; discardDone = nil
         rightDone = false
+        rightFocused = false
         panelOpen = false
         activeIdx = -1
         // UDGHand::Ready / SetCards: hide info panel + rule badge
@@ -249,6 +259,7 @@ final class MatchHandController {
         activeIdx = -1
         panelOpen = false
         rightDone = false
+        rightFocused = false
         backOverride = nil
         bDiscard = false; discardMust = 0; discardTicks = []; discardLocked = []; discardDone = nil
         readOnly = false
@@ -285,7 +296,7 @@ final class MatchHandController {
         discardLocked = kept
         discardDone = done
         rightDone = false
-        h.setVis(s, "DiscardMessageBox", 3)
+        h.setVis(s, "DiscardMessageBox", 4)
         if let dt = h.find(s, "DiscardMessageText") { dt.dynamicText = uiT("SYS_05BTN_ING_080"); dt.setNeedsDisplay() }
         h.setVis(s, "WB_ChoiseHandItem_Right", 4)
         if let rh = findRight() {
@@ -301,17 +312,22 @@ final class MatchHandController {
         let full = discardTicks.count >= discardMust
         for (i, v) in cardViews.enumerated() where i < cards.count {
             let ticked = discardTicks.contains(i)
-            h.setVis(v, "DiscardShade", ticked ? 3 : 1)
-            h.setVis(v, "DiscardCheck", ticked ? 3 : 1)
+            h.setVis(v, "DiscardShade", ticked ? 4 : 1)
+            h.setVis(v, "DiscardCheck", ticked ? 4 : 1)
             h.setOpacity(v, (full && !ticked) ? 0.5 : 1)
         }
+        // DGMatchUI.cpp:340: FText::Format(INVTEXT("{0}\n({1}/{2})"), UIText("SYS_05BTN_ING_081"), ticks, must).
+        let discardLabel = TextDB.shared.format("{0}\n({1}/{2})", [
+            uiT("SYS_05BTN_ING_081"),
+            "\(discardTicks.count)",
+            "\(discardMust)"
+        ])
         if let rh = findRight() {
-            let label = "\(uiT("SYS_05BTN_ING_081"))\n(\(discardTicks.count)/\(discardMust))"
-            if let tb = h.find(rh, "TextBox_Right") { tb.dynamicText = label; tb.setNeedsDisplay() }
+            if let tb = h.find(rh, "TextBox_Right") { tb.dynamicText = discardLabel; tb.setNeedsDisplay() }
             h.setOpacity(rh, full ? 1 : 0.5)
             h.setEnabled(h.button(in: rh, named: "NavButton"), full)
         } else {
-            h.setText(s, "TextBox_Right", "\(uiT("SYS_05BTN_ING_081"))\n(\(discardTicks.count)/\(discardMust))")
+            h.setText(s, "TextBox_Right", discardLabel)
             h.setEnabled("NavButton", full)
         }
         h.relayout()
@@ -322,6 +338,7 @@ final class MatchHandController {
         guard let h = host, scope != nil, bDiscard, i >= 0, i < cards.count else { return }
         let cardIndex = cards[i].index
         if discardLocked.contains(cardIndex) || discardLocked.contains(i) {
+            AudioEngine.shared.playSE("TrickCardError", ui: true)
             log?("Match: SE TrickCardError discard locked idx=\(i) type=\(cards[i].type)\n")
             if i < cardViews.count { h.play("Error", scope: cardViews[i]) }
             return
@@ -331,9 +348,11 @@ final class MatchHandController {
         } else if discardTicks.count < discardMust {
             discardTicks.append(i)
         } else {
+            AudioEngine.shared.playSE("TrickCardError", ui: true)
             log?("Match: SE TrickCardError discard full idx=\(i)\n")
             return
         }
+        AudioEngine.shared.playSE("SelectGlass", ui: true)
         log?("Match: SE SelectGlass discard tick idx=\(i) chosen=\(discardTicks.count)/\(discardMust)\n")
         marks()
     }
@@ -356,6 +375,7 @@ final class MatchHandController {
         h.setVis(s, "DiscardMessageBox", 1)
         h.setVis(s, "WB_ChoiseHandItem_Right", 1)
         h.setVis(s, "WB_CommonDialogue", 1)
+        AudioEngine.shared.playSE("TrickCard_Lost", ui: true)
         log?("Match: SE TrickCard_Lost discard confirm indices=\(L)\n")
         for idx in L where idx >= 0 && idx < cardViews.count {
             let v = cardViews[idx]
@@ -432,8 +452,29 @@ final class MatchHandController {
 
     // MARK: focus / info panel
 
+    /// UDGRightHand focus Look: swaps Obi_Right_1W focus/normal art and plays Focus forward/reverse.
+    private func rightLook(_ on: Bool) {
+        guard let h = host, let r = findRight() else { return }
+        let asset = on
+            ? "/Game/Bacchus/Art/UI/Daialogue/Bacchus_GUI_06_HandUI_OK-Cancel-02_Focus_psd/Bacchus_GUI_06_HandUI_OK-Cancel-02_Focus_Hand_focus_obi_1W_Dup_0"
+            : "/Game/Bacchus/Art/UI/Daialogue/Bacchus_GUI_06_HandUI_OK-Cancel-01_normal_psd/Bacchus_GUI_06_HandUI_OK-Cancel-01_normal_Hand_normal_obi_1W_Dup_0"
+        h.setImage(r, "Obi_Right_1W", asset, keepSize: true)
+        h.play("Focus", scope: r, reverse: !on)
+    }
+
     private func focusChanged(_ btn: WBNodeView?) {
         guard let h = host, scope != nil else { return }
+        let rightBtn = findRight().flatMap { h.button(in: $0, named: "NavButton") }
+        let onRight = btn != nil && btn === rightBtn
+        if onRight != rightFocused {
+            if onRight {
+                rightLook(true)
+                log?("Match: SE FocusHand RightHand\n")
+            } else if rightFocused && !rightDone {
+                rightLook(false)   // OnFocusLost: if (!bDone) Look(false)
+            }
+            rightFocused = onRight
+        }
         var idx = -1
         if let b = btn, let i = navMap[ObjectIdentifier(b)] { idx = i }
         if idx == activeIdx { return }
@@ -444,17 +485,13 @@ final class MatchHandController {
         }
         activeIdx = idx
         guard idx >= 0 && idx < cardViews.count && idx < cards.count else {
-            // Focus left the hand cards (right-hand button / MENU / status): hide the info panel.
-            if panelOpen, let s = scope, let panel = h.find(s, "WB_CommonDialogue") {
-                h.stop("In", scope: panel)
-                h.setVis(panel, 1)
-            }
-            panelOpen = false
+            // Focus left the hand cards: the last card's description stays (panel is not closed).
             return
         }
         let card = cardViews[idx]
         h.stop("UnFocus", scope: card)
         h.play("Focus", scope: card)
+        log?("Match: SE FocusHand card idx=\(idx)\n")
         showCardPanel(cards[idx], cost: cardCost)
     }
 
@@ -466,26 +503,24 @@ final class MatchHandController {
         h.setText(panel, "Text_Heading", vm.title)
         h.setText(panel, "00_Text_Main", vm.text)
         h.setColor(panel, "00_Text_Main", green)
-        h.setVis(panel, "WidgetSwitcher_Bottom", 3)
+        h.setVis(panel, "WidgetSwitcher_Bottom", 4)
         h.setSwitcher(panel, "WidgetSwitcher_Bottom", (vm.need == nil || vm.deny > 3) ? 1 : 0)
         let op: CGFloat = vm.deny == 0 ? 1 : (vm.deny == 3 ? 0.5 : 0.2)
-        h.setOpacity(panel, 0)
+        h.setOpacity(panel, op)
         if let n = vm.need { h.setText(panel, "00_Text_NeedValue_01", " : \(n)") }
         let needCol: DGColor = vm.deny == 3 ? DGColor(r: 1, g: 0, b: 0, a: 1) : DGColor(r: 1, g: 1, b: 1, a: 1)
         for t in ["00_Text_NeedValue_00", "00_Text_NeedValue_01", "00_Text_NeedValue"] {
             h.setColor(panel, t, needCol)
         }
         h.setVis(panel, "HelpButton_FamTrick", 1)
-        h.setVis(panel, "HelpButton_DrunkTrick", 3)
-        h.setVis(panel, "HorizontalBox_TrickCost", cost > 0 ? 3 : 1)
-        if cost > 0 { h.setText(panel, "Text_TrickCost", "\(cost)") }
-        h.setVis(panel, "WB_CommonDialogue", 3)
+        h.setVis(panel, "HelpButton_DrunkTrick", 4)
+        h.setVis(panel, "HorizontalBox_TrickCost", cost > 0 ? 4 : 1)
+        h.setText(panel, "Text_TrickCost", "\(cost)")
+        h.setVis(panel, "WB_CommonDialogue", 4)
         panelOpen = true
         h.stop("In", scope: panel)
-        h.play("In", scope: panel, done: { [weak self, weak panel] in
-            guard let h2 = self?.host, let p = panel else { return }
-            h2.setOpacity(p, op)
-        })
+        h.play("In", scope: panel)
+        AudioEngine.shared.playSE("OpenInfoPanel", ui: true)
         log?("Match: SE OpenInfoPanel type=\(vm.type) title=\(vm.title)\n")
         h.relayout()
     }
@@ -498,6 +533,7 @@ final class MatchHandController {
         if bDiscard { tickDiscard(i); return }
         let vm = cards[i]
         if !vm.usable {
+            AudioEngine.shared.playSE("TrickCardError", ui: true)
             log?("Match: SE TrickCardError card deny idx=\(i) type=\(vm.type) deny=\(vm.deny)\n")
             if i < cardViews.count { host?.play("Error", scope: cardViews[i]) }
             return

@@ -155,9 +155,17 @@ final class Res {
         guard let d = try? Data(contentsOf: URL(fileURLWithPath: resRoot + "/" + rel)) else { return nil }
         return try? JSONSerialization.jsonObject(with: d)
     }
+    /// G14 memory-warning safeguard: decoded images/textures are re-loadable from the bundle;
+    /// drop them so the system can reclaim the memory. (Gameplay rules/state are untouched.)
+    func trimCaches() {
+        lock.lock()
+        imageCache.removeAll()
+        tintCache.removeAll()
+        lock.unlock()
+    }
 }
 
-// MARK: - Fonts
+// MARK: - Fonts (DGData.cpp:73-128)
 final class FontBook {
     static let shared = FontBook()
     private var psByStem: [String: String] = [:]
@@ -177,29 +185,83 @@ final class FontBook {
             }
         }
     }
-    func stem(for path: String?) -> String {
-        guard let p = path, !p.isEmpty else { return "oswald-medium" }
-        let base = (p as NSString).lastPathComponent
-        switch base {
-        case "Font_Main": return "oswald-medium"
-        case "Font_Heading": return "notoserif-black"
-        default: break
-        }
-        var s = base
-        if s.hasSuffix("_Font") { s = String(s.dropLast(5)) }
-        let low = s.lowercased()
-        if psByStem[low] != nil { return low }
-        if low == "promptfont" { return "promptfont" }
-        return "oswald-medium"
+    /// FDGData::Font uses FPaths::GetCleanFilename on the asset path ("Font_Main", "MiSans-Demibold_Font", ...).
+    private func cleanName(_ path: String?) -> String {
+        guard let p = path, !p.isEmpty else { return "" }
+        var s = (p as NSString).lastPathComponent
+        if let colon = s.firstIndex(of: ":") { s = String(s[..<colon]) }
+        if s.hasSuffix(".ttf") || s.hasSuffix(".otf") { s = (s as NSString).deletingPathExtension }
+        return s
     }
     func font(path: String?, size: CGFloat) -> UIFont {
-        let st = stem(for: path)
-        let key = "\(st)|\(size)"
+        let name = cleanName(path)
+        if name == "Font_Main" || name == "Font_Heading" {
+            let lang = TextDB.shared.language.lowercased()
+            let key = "c|\(name)|\(lang)|\(size)"
+            if let f = cache[key] { return f }
+            let f = compositeFont(name, lang: lang, size: size)
+            cache[key] = f
+            return f
+        }
+        return singleFont(name: name, size: size)
+    }
+    /// FDGData::Font else-branch: strip a trailing `_Font` and use that one face.
+    private func singleFont(name: String, size: CGFloat) -> UIFont {
+        var stem = name
+        if stem.hasSuffix("_Font") { stem = String(stem.dropLast(5)) }
+        let low = stem.isEmpty ? "oswald-medium" : stem.lowercased()
+        let key = "s|\(low)|\(size)"
         if let f = cache[key] { return f }
-        let ps = psByStem[st] ?? psByStem["oswald-medium"] ?? "Helvetica"
+        let ps = psByStem[low] ?? psByStem["oswald-medium"] ?? "Helvetica"
         let f = UIFont(name: ps, size: size) ?? UIFont.systemFont(ofSize: size)
         cache[key] = f
         return f
+    }
+    /// The two composite font assets of DGData.cpp:90-128: primary face + ordered sub-fonts.
+    /// The original selects sub-fonts by culture and character range. A UIKit descriptor cascade
+    /// has neither, so the active language's CJK/Thai/Korean face is listed first and the other
+    /// bundled faces follow in the original order; missing faces are left to UIKit's system cascade.
+    private func compositeFont(_ name: String, lang: String, size: CGFloat) -> UIFont {
+        let heading = name == "Font_Heading"
+        let latin = heading ? "NotoSerif-Black" : "Oswald-Medium"
+        let jp = heading ? "NotoSerifJP-Black" : "ShipporiAntiqueB1-Regular"
+        let zhHans = heading ? "NotoSerifSC-Black" : "MiSans-Demibold"
+        let zhHant = heading ? "NotoSerifTC-Black" : "MiSansTC-Demibold"
+        let korean = heading ? "NotoSerifKR-Black" : "MinSans-SemiBold"
+        let thai = heading ? "NotoSerifThai-Black" : "MiSansThai-Demibold"
+
+        var order: [String] = []
+        if !heading { order.append("MinSans-SemiBold") } // arrows 25B6/25C0 the other faces lack
+        switch lang {
+        case "ja": order += [jp, zhHans, zhHant, korean, thai]
+        case "zh-hans": order += [zhHans, jp, zhHant, korean, thai]
+        case "zh-hant": order += [zhHant, jp, zhHans, korean, thai]
+        case "ko": order += [korean, jp, zhHans, zhHant, thai]
+        case "th": order += [thai, jp, zhHans, zhHant, korean]
+        default: order += [jp, zhHans, zhHant, korean, thai]
+        }
+        if !heading { order += ["NotoSansSymbols", "NotoEmoji", "NotoSerifTibetan"] }
+        order += [jp, "MiSans-Demibold"] // language-name ranges, then the fallback typeface
+
+        var seen = Set<String>()
+        var primaryPS: String? = nil
+        if let ps = psByStem[latin.lowercased()] { primaryPS = ps; seen.insert(ps) }
+        var cascade: [UIFontDescriptor] = []
+        for face in order {
+            guard let ps = psByStem[face.lowercased()], !seen.contains(ps) else { continue }
+            seen.insert(ps)
+            cascade.append(UIFontDescriptor(fontAttributes: [.name: ps]))
+        }
+        let base: UIFontDescriptor
+        if let ps = primaryPS {
+            base = UIFontDescriptor(fontAttributes: [.name: ps])
+        } else {
+            base = UIFont.systemFont(ofSize: size).fontDescriptor
+        }
+        if !cascade.isEmpty {
+            return UIFont(descriptor: base.addingAttributes([.cascadeList: cascade]), size: size)
+        }
+        return UIFont(descriptor: base, size: size)
     }
     func fontFromProp(_ fp: Any?, size: CGFloat? = nil) -> UIFont {
         if let s = fp as? String {
@@ -213,72 +275,5 @@ final class FontBook {
         let d = asDict(fp) ?? [:]
         let sz = size ?? (d["Size"] != nil ? num(d["Size"], 24) : 24)
         return font(path: strv(d["FontObject"]), size: sz)
-    }
-}
-
-// MARK: - Text tables
-final class TextDB {
-    static let shared = TextDB()
-    private var tables: [String: JObj] = [:]
-    private var tableLangs: [String: [String]] = [:]
-    private var langCode = "en"
-    private let lock = NSRecursiveLock()
-
-    /// Select the active text language ("en", "ja", "zh-hant", ...); case-insensitive,
-    /// falls back to English if a table has no column for it. Empty = "en".
-    func setLanguage(_ code: String) {
-        lock.lock(); defer { lock.unlock() }
-        langCode = (code.isEmpty ? "en" : code).lowercased()
-    }
-    var language: String { lock.lock(); defer { lock.unlock() }; return langCode }
-
-    private func normTable(_ table: String) -> String {
-        var name = table
-        if name.hasPrefix("DA_LocalizeTextData_") { name = String(name.dropFirst("DA_LocalizeTextData_".count)) }
-        return name
-    }
-    private func langIndex(_ name: String) -> Int {
-        let langs = tableLangs[name] ?? []
-        if let i = langs.firstIndex(where: { $0.lowercased() == langCode }) { return i }
-        if let i = langs.firstIndex(where: { $0.lowercased() == "en" }) { return i }
-        return 1
-    }
-    func rows(_ table: String) -> JObj {
-        let name = normTable(table)
-        if let r = tables[name] { return r }
-        var r: JObj = [:]
-        if let d = Res.shared.dataJSON("text/\(name).json") as? JObj {
-            let langs = (d["langs"] as? [String]) ?? []
-            if let rows = d["rows"] as? JObj { r = rows }
-            tables[name] = r
-            tableLangs[name] = langs
-        } else { tables[name] = [:] }
-        return r
-    }
-    func text(table: String, key: String) -> String? {
-        lock.lock(); defer { lock.unlock() }
-        let name = normTable(table)
-        let r = rows(name)
-        if let arr = r[key] as? [Any] {
-            if arr.isEmpty { return nil }
-            let i = min(max(langIndex(name), 0), arr.count - 1)
-            if let s = arr[i] as? String { return s }
-        }
-        if let s = r[key] as? String { return s }
-        return nil
-    }
-    func resolve(_ v: Any?) -> String {
-        if v == nil || v is NSNull { return "" }
-        if let s = v as? String { return s }
-        if let n = v as? NSNumber { return n.stringValue }
-        if let d = asDict(v) {
-            if let t = d["table"] as? String, let k = d["key"] as? String {
-                if let s = text(table: t, key: k) { return s }
-            }
-            if let s = d["src"] as? String { return s }
-            if let i = d["inv"] { return "\(i)" }
-            if let k = d["key"] as? String, let s = text(table: "UI", key: k) { return s }
-        }
-        return ""
     }
 }

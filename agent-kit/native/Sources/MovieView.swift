@@ -2,10 +2,12 @@ import UIKit
 import AVFoundation
 
 /// Plays an original game movie file (H.264 .mp4) in a layer-backed view.
-final class MovieView: UIView {
+final class MovieView: UIView, DGPlatformSuspendable {
     private let player = AVPlayer()
     private let playerLayer = AVPlayerLayer()
     private var endObserver: NSObjectProtocol?
+    private var dgSuspended = false
+    private var dgResumePlay = false
     var loop = true
     var onEnded: (() -> Void)?
     var isPlaying: Bool { player.rate != 0 }
@@ -41,9 +43,10 @@ final class MovieView: UIView {
             guard let self = self else { return }
             if self.loop {
                 self.player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
-                    self.player.play()
+                    if !self.dgSuspended { self.player.play() }
                 }
             } else {
+                self.dgResumePlay = false
                 self.onEnded?()
             }
         }
@@ -55,6 +58,22 @@ final class MovieView: UIView {
         if let o = endObserver { NotificationCenter.default.removeObserver(o) }
         player.pause()
         player.replaceCurrentItem(with: nil)
+    }
+
+    // G14 platform suspend/resume: pause video playback and continue if it was playing on return.
+    func dgPlatformSuspend() {
+        guard !dgSuspended else { return }
+        dgSuspended = true
+        dgResumePlay = player.rate != 0
+        if dgResumePlay { player.pause() }
+    }
+    func dgPlatformResume() {
+        guard dgSuspended else { return }
+        dgSuspended = false
+        if dgResumePlay {
+            dgResumePlay = false
+            player.play()
+        }
     }
 
     func setAspectFill(_ fill: Bool) {

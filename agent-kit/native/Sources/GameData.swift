@@ -17,7 +17,7 @@ struct DrinkDef {
     let ignorePerGlass: Bool
     let followsBartender: Bool
     let specialCard: Int?   // C.* index of the special trick added by this bottle
-    var displayName: String { TextDB.shared.text(table: "Drink", key: nameKey) ?? name }
+    var displayName: String { TextDB.shared.text(table: "Drink", key: nameKey) }
 }
 
 struct CardDef {
@@ -100,8 +100,8 @@ struct RuleDef {
     let enabled: Bool
     var nameKey: String { String(format: "SYS_01RUL_%02d_00", id) }
     var bodyKey: String { String(format: "SYS_01RUL_%02d_01", id) }
-    var displayName: String { TextDB.shared.text(table: "FamRule", key: nameKey) ?? name }
-    var body: String { TextDB.shared.text(table: "FamRule", key: bodyKey) ?? "" }
+    var displayName: String { TextDB.shared.text(table: "FamRule", key: nameKey) }
+    var body: String { TextDB.shared.text(table: "FamRule", key: bodyKey) }
 }
 
 struct TransformRule {
@@ -364,22 +364,20 @@ final class GameData {
     }
 
     func cardTitle(type: Int, rank: Int) -> String {
-        let def = cardDef(type: type, rank: rank)
-        let num = def?.num ?? (type + 1)
-        let txt = TextDB.shared
+        // DGMatchUI.cpp:44-48: FDGCard::Title (CardNum 101/201 for passives; Num > 100 uses its own rank row).
+        let num = type == C.LIVER ? 101 : (type == C.BADBUZZ ? 201 : type + 1)
         if num > 100 {
-            return txt.text(table: "Trick", key: String(format: "SYS_00TRK_%d_00_%02d", num, rank + 1)) ?? def?.name ?? ""
+            return TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%d_00_%02d", num, rank + 1))
         }
-        let a = txt.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_00", num)) ?? def?.name ?? ""
-        let b = txt.text(table: "Trick", key: String(format: "SYS_00TRK_00_%02d", rank + 1)) ?? ""
-        return b.isEmpty ? a : "\(a) \(b)"
+        let a = TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_00", num))
+        let b = TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_00_%02d", rank + 1))
+        return a + " " + b
     }
 
     func cardText(type: Int, rank: Int) -> String {
-        let def = cardDef(type: type, rank: rank)
-        let num = def?.num ?? (type + 1)
-        let r = (num > 100) ? 0 : max(0, min(3, rank))
-        return TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_%02d", num, r + 1)) ?? ""
+        // DGMatchUI.cpp:49: FDGCard::Text uses CardNum and the card's own rank.
+        let num = type == C.LIVER ? 101 : (type == C.BADBUZZ ? 201 : type + 1)
+        return TextDB.shared.text(table: "Trick", key: String(format: "SYS_00TRK_%02d_%02d", num, rank + 1))
     }
 
     /// Icon asset path/name for a card of the given type+rank (FDGCard::Icon).

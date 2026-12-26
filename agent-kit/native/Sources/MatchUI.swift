@@ -19,19 +19,17 @@ final class TouchCatcher: UIView, DGRemoteTouchable {
 
 func matchRuleName(_ r: Int) -> String {
     guard r != 0 else { return "" }
-    let key = String(format: "SYS_01RUL_%02d_00", r)
-    return TextDB.shared.text(table: "FamRule", key: key) ?? GameData.shared.rule(r)?.name ?? ""
+    return TextDB.shared.text(table: "FamRule", key: String(format: "SYS_01RUL_%02d_00", r))
 }
 
 func matchRuleBody(_ r: Int) -> String {
     guard r != 0 else { return "" }
-    let key = String(format: "SYS_01RUL_%02d_01", r)
-    return TextDB.shared.text(table: "FamRule", key: key) ?? GameData.shared.rule(r)?.body ?? ""
+    return TextDB.shared.text(table: "FamRule", key: String(format: "SYS_01RUL_%02d_01", r))
 }
 
-/// FText::Format with the UI strings' single `{0}` placeholder.
+/// FText::Format with the UI strings' `{0}` / `{1}` placeholders.
 func matchFormat(_ fmt: String, _ v: Int) -> String {
-    fmt.replacingOccurrences(of: "{0}", with: "\(v)")
+    TextDB.shared.format(fmt, ["\(v)"])
 }
 
 /// Zero-based card type -> numbered filename helper (shared by the match UI).
@@ -63,7 +61,7 @@ private final class MatchGrowthBox {
 
 // MARK: - BattleView (native match director: DGMatch.cpp Match loop + DGMatchUI.cpp widgets)
 
-final class BattleView: UIView {
+final class BattleView: UIView, DGPlatformSuspendable {
     // StageVC (Flow.swift) configuration & callbacks
     var showTutorialOnStart = true
     var onExitToTitle: (() -> Void)?
@@ -111,16 +109,24 @@ final class BattleView: UIView {
     private var pickHover = -1
     private var pickPrevRig: (SIMD3<Float>, Float)?
 
-    // HUD state: UDGRound / UDGRule / UDGCoin
+    // HUD state: UDGRound / UDGRule / UDGCoin (persist on the widgets across Hud(b), as in the original)
     private var roundIn = false
     private var ruleIn = false
     private var roundShown = 0
+    private var roundTurn = 0
+    private var roundWait: CGFloat = -1
     private var ruleHasAny = false
     private var coinValue = 0
     private var coinGoal = 0
     private var coinShown = false
     private var coinStep = 1
+    private var coinT: CGFloat = 0
+    private var coinEndAfter = false
+    private var hudTickInstalled = false
     private var bannerShown = false
+    // DGMatch.cpp Music state: UDGDirector::HighMusic (-1) / MusicOf (0)
+    private var highMusic: Float = -1
+    private var musicOf = 0
     private var bonusPanel: WBNodeView?
     // WB_Choise bottle loop (UDGChoice + UDGDirector::Bottles)
     private var choiceCtl: MatchChoiceController?
@@ -177,6 +183,7 @@ final class BattleView: UIView {
     private var gameMenuQuitDlg: WBTreeView?
     private var menuClosing = false
     private var menuPaused = false
+    private var platformSuspended = false
     private var pausedActions: [() -> Void] = []
     private var menuDebugDone = false
 
@@ -209,8 +216,9 @@ final class BattleView: UIView {
         let item = DispatchWorkItem { [weak self] in
             guard let self = self, !self.cancelled else { return }
             // UDGGameMenu pauses the match (UGameplayStatics::SetGamePaused): timers that come due while
-            // the menu is open are held and run, in order, once the menu closes.
-            if self.menuPaused { self.pausedActions.append(fn); return }
+            // the menu is open are held and run, in order, once the menu closes. G14: the platform
+            // suspend (inactive/background/interruption) holds timers the same way.
+            if self.menuPaused || self.platformSuspended { self.pausedActions.append(fn); return }
             fn()
         }
         timers.append(item)
@@ -225,6 +233,7 @@ final class BattleView: UIView {
     private func cancelAll() {
         cancelled = true
         cancelTimers()
+        bar?.wallLoop = false
         filmCtl?.cancelForExit(); filmCtl = nil
         coinCtl?.cancelForExit(); coinCtl = nil
         pickOverlay?.removeFromSuperview(); pickOverlay = nil
@@ -236,10 +245,45 @@ final class BattleView: UIView {
         gameMenuConfirm?.removeFromSuperview(); gameMenuConfirm = nil
         pausedActions.removeAll()
         menuPaused = false
+        platformSuspended = false
         famCloseOverlaysNow(restoreFocus: false)
         menuClosing = false
         hud?.tickPaused = false
         hud?.isUserInteractionEnabled = true
+    }
+
+    // MARK: platform suspend/resume (G14 PlatformLifecycle)
+
+    /// Inactive/background/audio interruption: child views (HUD WBTreeView, MatchWorldView,
+    /// BarStageView) already froze themselves in the post-order walk; hold timers here and
+    /// re-assert the pause-menu state on return (or run actions held only by the platform pause).
+    func dgPlatformSuspend() {
+        guard !platformSuspended else { return }
+        platformSuspended = true
+    }
+
+    func dgPlatformResume() {
+        guard platformSuspended else { return }
+        platformSuspended = false
+        guard !cancelled else { pausedActions.removeAll(); return }
+        if menuPaused {
+            hud?.tickPaused = true
+            hud?.isUserInteractionEnabled = false
+            world?.paused = true
+            bar?.dgPaused = true
+            bar?.isPaused = true
+            dgLog("Match: resume after platform suspend (game menu still open) phase=\(phase.rawValue)\n")
+            return
+        }
+        hud?.tickPaused = false
+        hud?.isUserInteractionEnabled = true
+        world?.paused = false
+        bar?.dgPaused = false
+        bar?.isPaused = false
+        let acts = pausedActions
+        pausedActions.removeAll()
+        dgLog("Match: resume after platform suspend phase=\(phase.rawValue) handOpen=\(handCtl?.isOpen ?? false) heldActions=\(acts.count)\n")
+        for fn in acts { if !cancelled { fn() } }
     }
 
     private func animate(_ dur: Double, _ animations: @escaping () -> Void, then: @escaping () -> Void) {
@@ -247,6 +291,8 @@ final class BattleView: UIView {
         let tok = animToken
         UIView.animate(withDuration: dur, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState], animations: animations, completion: { [weak self] _ in
             guard let self = self, !self.cancelled, self.animToken == tok else { return }
+            // G14: a transition that finishes while the menu/platform holds time continues on release.
+            if self.menuPaused || self.platformSuspended { self.pausedActions.append(then); return }
             then()
         })
     }
@@ -334,11 +380,62 @@ final class BattleView: UIView {
             famOverlayTickInstalled = true
             h.tickHandlers.append { [weak self] dt in self?.famOverlayTick(dt) }
         }
+        if !hudTickInstalled {
+            hudTickInstalled = true
+            h.tickHandlers.append { [weak self] dt in
+                self?.roundTick(dt)
+                self?.coinTick(dt)
+            }
+        }
+        // UDGHelp::Ready: WB_Guide_Button HelpKind -> HELP_<page>_TITLE/_TEXT (round 000, card panel 040/020, coin 030, bonus 010).
+        if let round = h.find("RoundTurnCount") {
+            h.button(in: round, named: "HelpButton")?.onPress = { [weak self] in self?.famTutorialPressed(kind: 2) }
+        }
+        // UDGCoin::Ready: Pose("In", 10); Show(Overlay_0, false); Set(Coins); HelpButton -> HELP_030.
+        if let coin = h.find("WB_Coin") {
+            h.pose("In", 10, scope: coin)
+            h.setVis(coin, "Overlay_0", 1)
+            coinValue = G.coins
+            coinGoal = G.coins
+            h.setText(coin, "Money_text", "\(coinValue)")
+            h.button(in: coin, named: "HelpButton")?.onPress = { [weak self] in self?.famTutorialPressed(kind: 3) }
+        }
         // UDGHelp::Ready (Kind 5): the two guide buttons on HUD WB_MainGame_CurrentFamRule open the active rule's help page.
         if let rule = h.find("CurrentFamRule") {
             h.button(in: rule, named: "WB_Guide_Button")?.onPress = { [weak self] in self?.famRuleGuidePressed(idx: 0) }
             h.button(in: rule, named: "HelpButton_ActiveFamTrick2")?.onPress = { [weak self] in self?.famRuleGuidePressed(idx: 1) }
         }
+    }
+
+    // MARK: BGM (DGMatch.cpp 65-79 MusicLevelNo / SearchMusic / Music)
+
+    private func matchMusicLevelNo() -> Int {
+        G.challenge ? max(1, min(5, G.ch_l4 ? 4 : fam_table_level())) : G.level
+    }
+
+    /// UDGDirector::Music: last BattleBGMByAlcohol band whose MinAlcohol <= highest alcohol so far.
+    private func matchMusic() {
+        let L = matchMusicLevelNo()
+        let H = max(highMusic, Float(max(G.p_alc, G.f_alc)))
+        highMusic = H
+        guard let info = GameData.shared.gameLevel(L) else { return }
+        var s = ""
+        for b in info.battleBGM where H >= Float(b.minAlcohol) { s = b.sound }
+        s = s.replacingOccurrences(of: "-", with: "_")
+        if !s.isEmpty {
+            AudioEngine.shared.baseBGM(s, fadeIn: 2, fadeOut: 2, keep: musicOf == L)
+            musicOf = L
+        }
+    }
+
+    /// UDGDirector::SearchMusic: level SearchBGM after a win, bgm160 after a loss.
+    private func searchMusic(bWin: Bool) {
+        var s = "bgm160"
+        if bWin {
+            if let info = GameData.shared.gameLevel(matchMusicLevelNo()), !info.searchBGM.isEmpty { s = info.searchBGM } else { s = "bgm070" }
+        }
+        s = s.replacingOccurrences(of: "-", with: "_")
+        AudioEngine.shared.baseBGM(s, fadeIn: 1, fadeOut: 1, keep: false)
     }
 
     // MARK: match start (UDGDirector::Match head)
@@ -397,8 +494,13 @@ final class BattleView: UIView {
 
     private func beginMatch() {
         setupRound()
+        // DGMatch.cpp:125-127 Match head: SwitchPhase, reset music bands, Hud(true), FamIdle, Music().
+        AudioEngine.shared.playSE("SwitchPhase", ui: true)
+        highMusic = -1
+        musicOf = 0
         matchBegan = true
         setHud(true)
+        matchMusic()
         // Fade.To(0, 1) after the 0.5 s start beat.
         let env = ProcessInfo.processInfo.environment
         if let mp = env["DG_MATCHPHASE"] {
@@ -424,6 +526,8 @@ final class BattleView: UIView {
             after(dgFast ? 0.05 : 0.2) { [weak self] in self?.matchEnd(bOverForce ? 1 : v) }
             return
         }
+        // CS_Battle_Start:4 PlaySE me008 at the opening fade (skipped on the Forced/debug-result path like the script).
+        AudioEngine.shared.playSE("me008", ui: true)
         fadeIn { [weak self] in
             guard let self = self, self.phase == .idle else { return }
             self.startBottles()
@@ -444,35 +548,41 @@ final class BattleView: UIView {
 
     // MARK: HUD (Hud / HudNumbers / UDGRound / UDGRule / UDGCoin)
 
+    /// UDGDirector::Hud: toggles the HUD widgets only; the round/rule/coin controllers keep their own state.
     func setHud(_ b: Bool) {
         guard let h = hud else { return }
         h.show("RoundTurnCount", false)
         h.show("CurrentFamRule", false)
-        h.show("GameMenuOpenButton", b)
+        h.show("GameMenuOpenButton", b, 4)
         h.show("WB_Coin", false)
         h.show("StatusCheckButton", false)
-        roundIn = false
-        ruleIn = false
-        roundShown = 0
-        coinShown = false
         if b { hudNumbers() }
     }
 
+    /// UDGDirector::HudNumbers: UDGRound::Set + UDGRule::Set + UDGCoin::Set(animated).
     func hudNumbers() {
         guard let h = hud else { return }
-        ruleHasAny = !matchRuleName(G.rule[0]).isEmpty
-        updateRoundTexts(roundIn ? roundShown : G.turn)
+        // UDGRound::Set(G.level, G.round, G.turn): Turn_Count shows Shown while the banner is in, else C.
+        roundTurn = G.turn
+        updateRoundTexts(roundIn ? roundShown : roundTurn)
+        // UDGRule::Set(RuleName(G.rule[0]), RuleName(G.rule[1]))
+        let n0 = matchRuleName(G.rule[0]), n1 = matchRuleName(G.rule[1])
+        ruleHasAny = !n0.isEmpty
+        if !ruleHasAny {
+            if let r = h.find("CurrentFamRule") { h.setVis(r, 1) } else { h.show("CurrentFamRule", false) }
+            ruleIn = false
+        }
         if let r = h.find("CurrentFamRule") {
-            h.setText(r, "TextBlock_SkillName", matchRuleName(G.rule[0]))
-            h.setText(r, "TextBlock_SkillName2", matchRuleName(G.rule[1]))
-            h.setVis(r, "Overlay_Name2", !matchRuleName(G.rule[1]).isEmpty ? 3 : 1)
+            h.setText(r, "TextBlock_SkillName", n0)
+            h.setText(r, "TextBlock_SkillName2", n1)
+            h.setVis(r, "Overlay_Name2", !n1.isEmpty ? 4 : 1)
             let tint = DGColor(r: 0.92, g: 0, b: 0.31, a: 1)
             h.setColor(r, "ImageBar", tint)
             h.setColor(r, "ImageBar2", tint)
         } else {
-            h.setText("TextBlock_SkillName", matchRuleName(G.rule[0]))
-            h.setText("TextBlock_SkillName2", matchRuleName(G.rule[1]))
-            h.show("Overlay_Name2", !matchRuleName(G.rule[1]).isEmpty)
+            h.setText("TextBlock_SkillName", n0)
+            h.setText("TextBlock_SkillName2", n1)
+            h.show("Overlay_Name2", !n1.isEmpty, 4)
             let tint = DGColor(r: 0.92, g: 0, b: 0.31, a: 1)
             h.setColor("ImageBar", tint)
             h.setColor("ImageBar2", tint)
@@ -499,28 +609,33 @@ final class BattleView: UIView {
         if on {
             roundIn = true
             h.stop("Out", scope: v)
-            h.show("RoundTurnCount", true, 3)
-            if G.turn < roundShown { roundShown = G.turn }
+            h.setVis(v, 4)
+            if roundTurn < roundShown { roundShown = roundTurn }
             updateRoundTexts(roundShown)
-            h.play("In", scope: v) { [weak self] in
-                self?.after(0.2) { [weak self] in self?.roundCountUp() }
-            }
+            // DGMatchUI.cpp:368 UDGRound::Slide(true)
+            AudioEngine.shared.playSE("RoundStart", ui: true)
+            h.play("In", scope: v) { [weak self] in self?.roundWait = 0.2 }
         } else if roundIn {
             roundIn = false
-            h.stop("In", scope: v)
             h.play("Out", scope: v) { [weak self] in
                 guard let self = self, !self.roundIn, let h = self.hud, let v = h.find("RoundTurnCount") else { return }
-                v.visOverride = 1
-                h.relayout()
+                h.setVis(v, 1)
             }
         }
     }
 
-    private func roundCountUp() {
-        guard roundIn, let h = hud, let v = h.find("RoundTurnCount") else { return }
-        roundShown = G.turn
-        updateRoundTexts(roundShown)
-        h.play("RoundUp", scope: v)
+    /// UDGRound::Tick1: Wait countdown after In, then RoundUp + RoundCountUp.
+    private func roundTick(_ dt: CGFloat) {
+        if roundWait < 0 { return }
+        roundWait -= dt
+        if roundWait < 0 {
+            roundShown = roundTurn
+            updateRoundTexts(roundShown)
+            if let h = hud, let v = h.find("RoundTurnCount") { h.play("RoundUp", scope: v) }
+            // DGMatchUI.cpp:371 UDGRound::Tick1
+            AudioEngine.shared.playSE("RoundCountUp", ui: true)
+            dgLog("Match: SE RoundCountUp\n")
+        }
     }
 
     /// UDGRule::Slide
@@ -530,37 +645,42 @@ final class BattleView: UIView {
             if !ruleHasAny { return }
             ruleIn = true
             h.stop("Out", scope: v)
-            h.show("CurrentFamRule", true, 3)
+            h.setVis(v, 4)
             h.play("In", scope: v)
         } else if ruleIn {
             ruleIn = false
             h.stop("In", scope: v)
             h.play("Out", scope: v) { [weak self] in
                 guard let self = self, !self.ruleIn, let h = self.hud, let v = h.find("CurrentFamRule") else { return }
-                v.visOverride = 1
-                h.relayout()
+                h.setVis(v, 1)
             }
         }
     }
 
     /// UDGCoin::Slide (DGCoinPanel)
-    private func coinSlide(_ b: Bool) {
+    private func coinSlide(_ bIn: Bool) {
         guard let h = hud, let coin = h.find("WB_Coin") else { return }
-        if b {
-            if !coinShown {
+        let bWas = coin.visibility != 1 && coin.visibility != 2
+        if bIn {
+            if !bWas {
                 h.stop("ShowChangeValue", scope: coin)
                 h.setVis(coin, "Overlay_0", 1)
             }
-            h.show("WB_Coin", true, 4)
-            coinShown = true
-            h.play("In", scope: coin)
-        } else {
-            guard coinShown else { return }
-            coinShown = false
-            h.play("In", scope: coin, reverse: true) { [weak self] in
-                guard let self = self, !self.coinShown, let h = self.hud, let coin = h.find("WB_Coin") else { return }
-                h.setVis(coin, 1)
+            h.setVis(coin, 4)
+            coinEndAfter = false
+            if !coinShown || !bWas {
+                coinShown = true
+                h.play("In", scope: coin)
             }
+            return
+        }
+        if !(coin.visibility != 1 && coin.visibility != 2) { coinShown = false; return }
+        coinShown = false
+        coinEndAfter = coinValue != coinGoal
+        if coinEndAfter { return }
+        h.play("In", scope: coin, speed: 2, reverse: true) { [weak self] in
+            guard let self = self, !self.coinShown, let h = self.hud, let coin = h.find("WB_Coin") else { return }
+            h.setVis(coin, 1)
         }
     }
 
@@ -571,12 +691,14 @@ final class BattleView: UIView {
         let by = n - coinGoal
         coinGoal = n
         let coin = h.find("WB_Coin")
-        if !animated || !coinShown {
+        let visible = coin.map { $0.visibility != 1 && $0.visibility != 2 } ?? false
+        if !animated || !visible {
             coinValue = n
             if let coin = coin { h.setText(coin, "Money_text", "\(coinValue)") } else { h.setText("Money_text", "\(coinValue)") }
             return
         }
         coinStep = max((abs(coinGoal - coinValue) + 24) / 25, 1)
+        coinT = 0
         if let coin = coin {
             h.setText(coin, "Money_text", "\(coinValue)")
             h.setText(coin, "Money_text_ChangeValue", by > 0 ? "+\(by)" : "\(by)")
@@ -584,23 +706,22 @@ final class BattleView: UIView {
             h.setVis(coin, "Money_text_ChangeValue", 3)
             h.play("ShowChangeValue", scope: coin)
         }
-        coinTick()
     }
 
-    private func coinTick() {
+    /// UDGCoin::Tick1 (accumulator in the HUD tree's tick handler)
+    private func coinTick(_ dt: CGFloat) {
         guard coinValue != coinGoal, let h = hud, let coin = h.find("WB_Coin") else { return }
-        let next = coinValue < coinGoal ? min(coinGoal, coinValue + coinStep) : max(coinGoal, coinValue - coinStep)
-        coinValue = next
-        h.setText(coin, "Money_text", "\(coinValue)")
-        h.play("Update", scope: coin)
-        if coinValue != coinGoal {
-            after(0.02) { [weak self] in self?.coinTick() }
-        } else {
-            after(0.95) { [weak self] in
-                guard let self = self, let h = self.hud, let coin = h.find("WB_Coin") else { return }
-                h.setVis(coin, "Overlay_0", 1)
-                h.relayout()
-            }
+        coinT += dt
+        var b = false
+        while coinT >= 0.02 && coinValue != coinGoal {
+            coinT -= 0.02
+            coinValue = coinValue < coinGoal ? min(coinGoal, coinValue + coinStep) : max(coinGoal, coinValue - coinStep)
+            b = true
+        }
+        if b {
+            h.setText(coin, "Money_text", "\(coinValue)")
+            h.play("Update", scope: coin)
+            if coinValue == coinGoal && coinEndAfter { coinSlide(false) }
         }
     }
 
@@ -617,7 +738,7 @@ final class BattleView: UIView {
 
     /// Unit 14: WB_GameMenu pause overlay (UDGGameMenu in DGMenus.cpp).
     private func gameMenuOpen() {
-        guard !cancelled, matchBegan, !ended, !menuPaused, gameMenuTree == nil, gameMenuConfirm == nil,
+        guard !cancelled, matchBegan, !ended, !menuPaused, !platformSuspended, gameMenuTree == nil, gameMenuConfirm == nil,
               phase != .over else { return }
         guard let def = WBStore.shared.screen("WB_GameMenu") else {
             dgLog("Match: WB_GameMenu screen missing\n")
@@ -629,6 +750,8 @@ final class BattleView: UIView {
         let handOpen = handCtl?.isOpen ?? false
         let handCards = handCtl?.cards.count ?? 0
         dgLog("Match: GameMenu open phase=\(phase.rawValue) handOpen=\(handOpen) handCards=\(handCards) loadingPause=\(loadingPauseOpen) famRule=\(famRuleOpen) cards=\(G.hand_n)\n")
+        // DGMenus.cpp:505 UDGGameMenu::Ready
+        AudioEngine.shared.playSE("OpenMenu", ui: true)
 
         // Pause: match timers (after() queues into pausedActions), HUD tree (animations/movies/hands/
         // tickHandlers), world sprites and the Metal bar stage. BarStageView subclasses MTKView, so use
@@ -640,6 +763,8 @@ final class BattleView: UIView {
         world?.paused = true
         bar?.dgPaused = true
         bar?.isPaused = true
+        // DGMenus.cpp:522 UDGGameMenu::Ready end: UGameplayStatics::SetGamePaused(true).
+        AudioEngine.shared.setGamePaused(true)
 
         addSubview(m)
         gameMenuTree = m
@@ -689,8 +814,9 @@ final class BattleView: UIView {
                 sb.onFocusChange = { [weak m] focused in
                     guard let m = m else { return }
                     if focused != nil {
-                        m.setText("SoulPopupNameText", souls[s].name)
-                        m.setText("SoulPopupDescriptionText", souls[s].text)
+                        // DGSearch.cpp:113 fills Souls[I].Name/Text from SoulsSkill (soul_ids[I] + _NAME/_TEXT).
+                        m.setText("SoulPopupNameText", TextDB.shared.text(table: "SoulsSkill", key: soul_ids[s] + "_NAME"))
+                        m.setText("SoulPopupDescriptionText", TextDB.shared.text(table: "SoulsSkill", key: soul_ids[s] + "_TEXT"))
                         m.show("SoulPopup", true, 3)
                     } else {
                         m.show("SoulPopup", false)
@@ -774,6 +900,8 @@ final class BattleView: UIView {
         }
         dlg.onClick("NoButton") { [weak self] in self?.gameMenuConfirmDismiss() }
         dlg.onBackSwipe = { [weak self] in self?.gameMenuConfirmDismiss() }
+        // DGMenus.cpp:208 UDGConfirm::Ready (WB_Setting_Confirm is UDGConfirm)
+        AudioEngine.shared.playSE("Opendialog", ui: true)
         addSubview(dlg)
         gameMenuConfirm = dlg
         dgLog("Match: GameMenu confirm key=\(key) msg=\(msg) quitDialogue=\(gameMenuQuitDlg != nil)\n")
@@ -789,6 +917,8 @@ final class BattleView: UIView {
         guard let m = gameMenuTree, !menuClosing else { return }
         menuClosing = true
         m.isUserInteractionEnabled = false
+        // DGMenus.cpp:541 UDGGameMenu::OnBack
+        AudioEngine.shared.playSE("CancelSelected", ui: true)
         dgLog("Match: GameMenu back phase=\(phase.rawValue) handOpen=\(handCtl?.isOpen ?? false) loadingPause=\(loadingPauseOpen) pausedActions=\(pausedActions.count)\n")
         m.play("Out") { [weak self] in
             self?.teardownGameMenu(resumeActions: true)
@@ -801,6 +931,8 @@ final class BattleView: UIView {
         menuClosing = true
         m.isUserInteractionEnabled = false
         gameMenuConfirmDismiss()
+        // DGMenus.cpp:535 UDGGameMenu::Leave: UI->StopBGM(1) before Play("Exit").
+        AudioEngine.shared.stopBGM(fade: 1)
         dgLog("Match: GameMenu leave phase=\(phase.rawValue)\n")
         m.play("Exit") { [weak self] in
             guard let self = self else { return }
@@ -820,13 +952,24 @@ final class BattleView: UIView {
         gameMenuTree = nil
         menuClosing = false
         menuPaused = false
+        let acts = pausedActions
+        pausedActions.removeAll()
+        // DGMenus.cpp:536/542: SetGamePaused(false) when Out/Exit ends.
+        // G01+G14: release the menu pause on the audio engine; if the app itself is suspended the
+        // HUD/world/bar stay frozen until dgPlatformResume (audio resumes when the app returns).
+        AudioEngine.shared.setGamePaused(false)
+        if platformSuspended {
+            // App is away: leave the HUD/world/bar frozen until dgPlatformResume re-asserts the
+            // unpaused state (their platform snapshots may hold paused values from the menu).
+            if resumeActions { pausedActions.append(contentsOf: acts) }
+            dgLog("Match: GameMenu teardown while platform-suspended resumeActions=\(resumeActions ? 1 : 0) heldActions=\(pausedActions.count)\n")
+            return
+        }
         hud?.tickPaused = false
         hud?.isUserInteractionEnabled = true
         world?.paused = false
         bar?.dgPaused = false
         bar?.isPaused = false
-        let acts = pausedActions
-        pausedActions.removeAll()
         if resumeActions {
             dgLog("Match: GameMenu closed phase=\(phase.rawValue) handOpen=\(handCtl?.isOpen ?? false) resumedActions=\(acts.count)\n")
             for fn in acts { if !cancelled { fn() } }
@@ -846,6 +989,8 @@ final class BattleView: UIView {
         bottleShuffleGen += 1
         deal_bottles()
         hudNumbers()
+        // DGMatch.cpp:200 Bottles(): deal_bottles(); HudNumbers(); Music();
+        matchMusic()
         dgLog("Match: bottles turn=\(G.turn) bottles=\(G.bottles) coins=\(G.coins)\n")
         coinSlide(true)
         // FamIdle + View(EView::Bottles, .5f) + Wait(1.f)
@@ -855,6 +1000,10 @@ final class BattleView: UIView {
     private func presentBottleTray() {
         guard !cancelled, let w = world, let h = hud else { return }
         let special = w.trayMake(0)
+        // DGMatch.cpp:206 BP_DrinkBoard: RackDown, BottleChange, SpecialBottleApper on the tray drop.
+        AudioEngine.shared.playSE("RackDown", ui: true)
+        AudioEngine.shared.playSE("BottleChange", ui: true)
+        if special { AudioEngine.shared.playSE("SpecialBottleApper", ui: true) }
         w.trayMove(true, sec: 0.25)
         dgLog("Match: tray down special=\(special)\n")
         bonus_preview()
@@ -878,11 +1027,17 @@ final class BattleView: UIView {
         bonusPanel = bon
         if let bon = bon {
             h.play("FadeIn", scope: bon)
+            // DGMatchUI.cpp:345 UDGBonus::Ready + 351 Set(Same>=3) ChallengeBonus.
+            AudioEngine.shared.playSE("OpenInfoPanel", ui: true)
+            dgLog("Match: SE OpenInfoPanel\n")
+            if p.maxsame >= 3 { AudioEngine.shared.playSE("ChallengeBonus", ui: true) }
             h.setText(bon, "TextBlock_Basic", "\(uiT("SYS_05BTN_ING_011")) : \(p.base)")
             h.setText(bon, "TextBlock_Special", "\(uiT("SYS_05BTN_ING_013")) : \(p.special * 5)")
             let same = p.maxsame >= 3 ? "× 2" : p.maxsame == 2 ? "× 1.5" : "0"
             h.setText(bon, "TextBlock_SameAlcohol", "\(uiT("SYS_05BTN_ING_012")) : \(same)")
             h.setText(bon, "TextBlock_CoinBonus", "+ \(G.last_coin)")
+            if p.maxsame >= 3 { dgLog("Match: SE ChallengeBonus\n") }
+            h.button(in: bon, named: "HelpButton")?.onPress = { [weak self] in self?.famTutorialPressed(kind: 0) }
             dgLog("Match: bonus panel texts basic=\(uiT("SYS_05BTN_ING_011")) special=\(uiT("SYS_05BTN_ING_013")) same=\(uiT("SYS_05BTN_ING_012")) coin=+ \(G.last_coin)\n")
         }
     }
@@ -969,6 +1124,7 @@ final class BattleView: UIView {
         let ok = reroll()
         dgLog("Match: reroll ok=\(ok) cost=\(reroll_cost()) coins=\(G.coins) rerolls=\(G.rerolls)\n")
         if !ok {
+            AudioEngine.shared.playSE("Error", ui: true) // DGMatch.cpp:216 reroll refused
             dgLog("Match: SE Error\n")
             after(dgFast ? 0.1 : 0.6) { [weak self] in self?.bottleChangeCancel() }
         } else {
@@ -981,6 +1137,7 @@ final class BattleView: UIView {
         guard !cancelled, phase == .bottles, let h = hud else { return }
         world?.trayHide(); world?.trayMove(false, sec: 0.25); world?.setNeedsDisplay()
         fadeBonusPanel()
+        AudioEngine.shared.playSE("LoseCoins", ui: true) // DGMatch.cpp:222
         dgLog("Match: SE LoseCoins\n")
         hudNumbers()
         choiceCtl?.setEnabled(false)
@@ -994,6 +1151,10 @@ final class BattleView: UIView {
     private func redrawBottleTray() {
         guard !cancelled, phase == .bottles, let w = world, let _ = hud else { bottleBusy = false; return }
         let special = w.trayMake(0)
+        // DGMatch.cpp:206 again on the new tray after a reroll.
+        AudioEngine.shared.playSE("RackDown", ui: true)
+        AudioEngine.shared.playSE("BottleChange", ui: true)
+        if special { AudioEngine.shared.playSE("SpecialBottleApper", ui: true) }
         w.trayMove(true, sec: 0.25); w.setNeedsDisplay()
         dgLog("Match: tray down special=\(special) rerolls=\(G.rerolls) cost=\(reroll_cost())\n")
         bonus_preview(); hudNumbers()
@@ -1019,7 +1180,10 @@ final class BattleView: UIView {
         c.close()
         if choiceCtl === c { choiceCtl = nil }
         hudNumbers()
-        if n > 0 { dgLog("Match: SE GainCoins +\(n) coins=\(G.coins)\n") }
+        if n > 0 {
+            AudioEngine.shared.playSE("GainCoins", ui: true) // DGMatch.cpp:225
+            dgLog("Match: SE GainCoins +\(n) coins=\(G.coins)\n")
+        }
         dgLog("Match: lock_in bonus=\(n) coins=\(G.coins) bottles=\(G.bottles)\n")
         after(dgFast ? 0.1 : 0.4) { [weak self] in
             guard let self = self, !self.cancelled, let w = self.world else { return }
@@ -1033,6 +1197,7 @@ final class BattleView: UIView {
             G.glass.sort { $0.abv > $1.abv }
             w.glassesMake(start: true)
             w.setNeedsDisplay()
+            AudioEngine.shared.playSE("PutGlass", ui: true) // DGMatch.cpp:228
             dgLog("Match: SE PutGlass glasses=\(G.glass.map { "\($0.drink):\($0.abv)" }.joined(separator: ","))\n")
             rules_trace("lock_in")
             let holdPut = Double(ProcessInfo.processInfo.environment["DG_HOLD_PUT"] ?? "") ?? 0
@@ -1077,9 +1242,9 @@ final class BattleView: UIView {
             }
             w.shufflePose(min(T, 1.17))
             w.setNeedsDisplay()
-            if T >= 0.7 && !shuffleSe0 { shuffleSe0 = true; dgLog("Match: SE PutGlass\n") }
-            if T >= 0.7625 && !shuffleSe1 { shuffleSe1 = true; dgLog("Match: SE PutGlass\n") }
-            if T >= 0.8667 && !shuffleSe2 { shuffleSe2 = true; dgLog("Match: SE PutGlass\n") }
+            if T >= 0.7 && !shuffleSe0 { shuffleSe0 = true; AudioEngine.shared.playSE("PutGlass", ui: true); dgLog("Match: SE PutGlass\n") }
+            if T >= 0.7625 && !shuffleSe1 { shuffleSe1 = true; AudioEngine.shared.playSE("PutGlass", ui: true); dgLog("Match: SE PutGlass\n") }
+            if T >= 0.8667 && !shuffleSe2 { shuffleSe2 = true; AudioEngine.shared.playSE("PutGlass", ui: true); dgLog("Match: SE PutGlass\n") }
             if T >= 1.17 {
                 w.finishShuffle(); w.setNeedsDisplay()
                 dgLog("Match: shuffle done\n")
@@ -1150,6 +1315,8 @@ final class BattleView: UIView {
             film.alpha = to
         }, completion: { [weak self] _ in
             guard let self = self, !self.cancelled, self.filmGen == g else { return }
+            // G14: film transition completion holds while the match is paused/away.
+            if self.menuPaused || self.platformSuspended { self.pausedActions.append { then?() }; return }
             then?()
         })
     }
@@ -1293,11 +1460,14 @@ final class BattleView: UIView {
         }
         guard let h = hud else { cardCommit(i, t, r, vm, at: at); return }
         let film = MatchFilmController(host: h)
+        // UDGDirector::Film0: FrontFilm clears it when the movie opens and fades it to black before dropping the overlay.
+        film.onFilmFade = { [weak self] to, dur in self?.filmFade(to, dur) }
         filmCtl = film
         film.present(card: vm, bCard: true, total: dgFast ? 0.45 : 0.9) { [weak self] back in
             guard let self = self, !self.cancelled else { return }
             self.filmCtl = nil
             if back {
+                AudioEngine.shared.playSE("CancelSelected", ui: true) // DGMatch.cpp:286 card film broken off with Back
                 dgLog("Match: card back idx=\(i) type=\(t) stays hand\n")
                 if at >= 0 { self.world?.glassLoop(at); self.world?.glassLook(at); self.world?.setNeedsDisplay() }
                 self.cancelCardUse(reason: "card-back", i: i, t: t)
@@ -1309,7 +1479,10 @@ final class BattleView: UIView {
 
     private func openGlassFx(_ at: Int, fx: String, se: String, hold: Double) {
         guard at >= 0 else { return }
-        if !se.isEmpty { dgLog("Match: SE \(se) glass=\(at)\n") }
+        if !se.isEmpty {
+            AudioEngine.shared.playSE(se)
+            dgLog("Match: SE \(se) glass=\(at)\n")
+        }
         world?.openGlass(at, fx: fx)
         world?.setNeedsDisplay()
         after(0.625) { [weak self] in
@@ -1330,6 +1503,7 @@ final class BattleView: UIView {
             setHud(true)
             coinSlide(true)
             add_coins(-taxCost)
+            AudioEngine.shared.playSE("LoseCoins", ui: true) // DGMatch.cpp:287
             dgLog("Match: SE LoseCoins tax paid=\(taxCost) coins=\(G.coins)\n")
             hudNumbers()
             after(2.0) { [weak self] in self?.coinSlide(false) }
@@ -1370,10 +1544,14 @@ final class BattleView: UIView {
             wait = dgFast ? 0.3 : 0.5
         case C.BELL:
             bBell = rnd(100) < bell_pct(r)
-            if !bBell { dgLog("Match: SE Trick_MadnessBell_Fail\n") }
+            if !bBell {
+                AudioEngine.shared.playSE("Trick_MadnessBell_Fail")
+                dgLog("Match: SE Trick_MadnessBell_Fail\n")
+            }
             dgLog("Match: bell rank=\(r) pct=\(bell_pct(r)) success=\(bBell)\n")
         case C.BREAK:
             if at >= 0 { use_break(r, at) }
+            AudioEngine.shared.playSE("Trick_Breakthrough_Shatter") // DGMatch.cpp:298 (Trick_Hammer is only a log marker)
             dgLog("Match: SE Trick_Breakthrough_Shatter || SE Trick_Hammer glass=\(at) removed=\(at >= 0 ? G.glass[at].removed : false) extraChecks=\(G.extra_checks)\n")
             if at >= 0, let w = world {
                 w.spawnEffect(at: w.glassAt[at] + SIMD3<Float>(0, 3, 40.7), fx: "PF_TRICKEFFECT_HAMMER_A", sort: 30, h: 90)
@@ -1617,6 +1795,7 @@ final class BattleView: UIView {
             if hi >= 0 {
                 let delay = tcur
                 drinkAfter(delay) {
+                    AudioEngine.shared.playSE("SelectGlass") // DGMatch.cpp:414
                     dgLog("Match: SE SelectGlass (Femme glass[\(k)]=\(hi))\n")
                     self.world?.takeGlass(hi); self.world?.setNeedsDisplay()
                     self.drinkAfter(0.36) {
@@ -1676,9 +1855,11 @@ final class BattleView: UIView {
                     dgLog("Match: pulse \(!bKiss && myWas + myAbv >= G.p_max ? "limit" : "alcohol") (screen pulse stand-in)\n")
                 }
                 let t0 = CACurrentMediaTime()
-                if dgFast { dgLog("Match: SE Drinking\n") } else { self.drinkAfter(0.22) { dgLog("Match: SE Drinking\n") } }
+                // DGMatch.cpp:428 Drinking at .22 s, and .3 s later when more than one glass was picked.
+                let playDrinking: () -> Void = { AudioEngine.shared.playSE("Drinking"); dgLog("Match: SE Drinking\n") }
+                if dgFast { playDrinking() } else { self.drinkAfter(0.22) { playDrinking() } }
                 if myGlasses > 1 {
-                    self.drinkAfter(0.52) { dgLog("Match: SE Drinking\n") }
+                    self.drinkAfter(0.52) { playDrinking() }
                 }
                 let used = { Float(dgFast ? 0.12 : 1.0) * Float(CACurrentMediaTime() - t0) }
                 _ = used
@@ -1748,9 +1929,9 @@ final class BattleView: UIView {
         }
         func put(_ ov: String, _ im: String, _ no: String, _ gl: Int, _ abv: Int) {
             guard gl >= 0, gl < 3 else { return }
-            h.setVis(D, ov, 3)
-            h.setVis(D, im, 3)
-            h.setVis(D, no, 3)
+            h.setVis(D, ov, 4)
+            h.setVis(D, im, 4)
+            h.setVis(D, no, 4)
             h.setImage(D, im, MatchWorldView.bottlePic(G.glass[gl].drink))
             self.setDrinkNumber(D, no, abv)
         }
@@ -1759,6 +1940,7 @@ final class BattleView: UIView {
         }
 
         drinkFamAct(bSealed ? "Result.Final" : bAnyStrong ? "Result.Strong" : "Result.Weak")
+        AudioEngine.shared.playSE("CheersReaction") // DGMatch.cpp:438
         dgLog("Match: SE CheersReaction\n")
         viewBoard()
         dgLog("Match: talk CS_Battle_Judge_Start (script stand-in)\n")
@@ -1771,15 +1953,21 @@ final class BattleView: UIView {
             put("Overlay_2", "Image_Drink_Fam_00", "NumberFam00", self.drinkHer[0], hers(0))
             put("Overlay_3", "Image_Drink_Fam_01", "NumberFam01", self.drinkHer[1], hers(1))
             h.play("FadeIn_Fam", scope: D)
+            AudioEngine.shared.playSE("JudgeBottleSlotin") // DGMatch.cpp:440
             dgLog("Match: SE JudgeBottleSlotin (Fam)\n")
+            if herOwn >= G.f_max {
+                // DGMatch.cpp:441 StopBGM(1) 0.1 s after the Fam count starts when she has reached her limit.
+                self.drinkAfter(0.1) { AudioEngine.shared.stopBGM(fade: 1) }
+            }
             let famWait = (herOwn >= G.f_max) ? 0.1 + countTime(herAbv) + 0.1 : countTime(herAbv) + 0.2
             self.drinkAfter(famWait) {
                 let bOut = G.p_alc >= G.p_max || G.f_alc >= G.f_max
                 dgLog("Match: board set Fam=\(G.f_alc)/\(G.f_max) You=\(G.p_alc)/\(G.p_max) out=\(bOut)\n")
-                h.setVis(D, "HorizontalBox_Player", 3)
+                h.setVis(D, "HorizontalBox_Player", 4)
                 put("Overlay_1", "Image_Drink_Player_00", "NumberPlayer00", self.drinkYou[0], mine(0))
                 put("Overlay_0", "Image_Drink_Player_01", "NumberPlayer01", self.drinkYou[1], mine(1))
                 h.play("FadeIn_Player", scope: D)
+                AudioEngine.shared.playSE("JudgeBottleSlotin") // DGMatch.cpp:443
                 if ProcessInfo.processInfo.environment["DG_DBG_RESULT"] != nil {
                     var s = "Match: result dbg root=[\(Int(D.frame.minX)),\(Int(D.frame.minY)) \(Int(D.frame.width))x\(Int(D.frame.height))] hid=\(D.isHidden) |"
                     for n in ["HorizontalBox_Fam", "HorizontalBox_Player", "Overlay_0", "Overlay_1", "Overlay_2", "Overlay_3", "Image_Drink_Fam_00", "NumberFam00", "Image_Drink_Player_00", "NumberPlayer00"] {
@@ -1788,16 +1976,21 @@ final class BattleView: UIView {
                     dgLog(s + "\n")
                 }
                 dgLog("Match: SE JudgeBottleSlotin (Player)\n")
-                if bBless { dgLog("Match: SE Playerlimit\n") }
+                if bBless {
+                    AudioEngine.shared.playSE("Playerlimit", ui: true) // DGMatch.cpp:443
+                    dgLog("Match: SE Playerlimit\n")
+                }
                 let playerWait: Double
                 if bOut {
+                    // DGMatch.cpp:444 StopBGM(1) after 0.1 s when the player has gone over.
+                    self.drinkAfter(0.1) { AudioEngine.shared.stopBGM(fade: 1) }
                     playerWait = 0.1 + max(0, countTime(myAbv) - 0.1)
                 } else {
                     playerWait = countTime(myAbv)
                 }
                 self.drinkAfter(playerWait) {
                     self.hudNumbers()
-                    if !bOut { dgLog("Match: music resume (BGM stand-in)\n") }
+                    if !bOut { self.matchMusic(); dgLog("Match: music resume (BGM stand-in)\n") }
                     let holdResult = Double(ProcessInfo.processInfo.environment["DG_HOLD_RESULT"] ?? "") ?? 0
                     self.drinkAfter(1.0 + self.frameT(bOut ? 2 : 6)) {
                         let finish = { [weak self] in
@@ -1833,14 +2026,14 @@ final class BattleView: UIView {
         if !b2 {
             dg("Image00", a)
         } else {
-            h.setVis(n, "ImageLead", v < 0 ? 3 : 1)
+            h.setVis(n, "ImageLead", v < 0 ? 4 : 1)
             if v < 0 { dg("ImageLead", 22) }
-            h.setVis(n, "Image10", a > 9 ? 3 : 1)
+            h.setVis(n, "Image10", a > 9 ? 4 : 1)
             if a > 9 { dg("Image10", a / 10) }
             dg("Image11", a % 10)
         }
         if h.animDef("FadeIn", scope: n) != nil { h.play("FadeIn", scope: n) }
-        dgLog("Match: result number \(name)=\(abv) -> v=\(v) two=\(bTwo) a=\(a)\n")
+        dgLog("Match: result number \(name)=\(abv) -> v=\(v) two=\(b2) a=\(a)\n")
     }
 
     private func finishDrinkAfterResult(myAbv: Int, herAbv: Int, bKiss: Bool) {
@@ -1900,12 +2093,19 @@ final class BattleView: UIView {
             let first = !G.challenge && G.level == 1 && !G.fam_won
             G.fam_won = true
             G.search_win = true
+            // CS_EVENT_010_00:3,10 / CS_Battle_Win:24,43: SetBGMVolume 0/.3 + me002 (bgm130 belongs to the win dialogue, collapsed by the Search stand-in).
+            AudioEngine.shared.musicLevel(0, duration: 0.3)
+            AudioEngine.shared.playSE("me002", ui: true)
             dgLog("Match: victory coins=+\(w.coins) total=\(G.coins) overkill=\(w.overkill) first=\(first) level=\(G.level) wins=\(G.level_wins) run_xp=\(G.run_xp)\n")
             // CS_EVENT_010_00 / CS_Battle_Win -> SearchSetup(true) (level_won + search_begin + SaveRun) -> Search's
             // CS_Search_StartFromWin ShowLevelUp -> Growth("", false, false). The Search 3D scene is a disclosed stand-in,
             // so the SearchSetup state runs here before the growth screen and Flow continues straight to the next match.
             level_won()
             search_begin(true)
+            // SearchSetup: result script ended (SetBGMVolume owner -> level 1), SwitchPhase, SearchMusic(true).
+            AudioEngine.shared.musicLevel(1, duration: 0.3)
+            AudioEngine.shared.playSE("SwitchPhase", ui: true)
+            searchMusic(bWin: true)
             G.where_ = 1
             G.in_room = false
             save_run()
@@ -1918,6 +2118,13 @@ final class BattleView: UIView {
             }
         case 2:
             if G.lives <= 0 {
+                // CS_EVENT_020_00:0-2,17-18: SetBGMVolume 0/.3, me004, Playerlimit, PlayBGM bgm200 (keep after script), SetBGMVolume 1/.5.
+                // The skipped ending card (CS_Battle_GameOver:3) then sets 0.3/.3, the level that persists on the Growth screen.
+                AudioEngine.shared.musicLevel(0, duration: 0.3)
+                AudioEngine.shared.playSE("me004", ui: true)
+                AudioEngine.shared.playSE("Playerlimit", ui: true)
+                AudioEngine.shared.scriptPlayBGM("bgm200", fadeIn: 1, fadeOut: 1, keepAfterScript: true)
+                AudioEngine.shared.musicLevel(0.3, duration: 0.3)
                 // CS_EVENT_020_00 + CS_Battle_GameOver lead to AchieveEnding(1) and Growth("", false, true); ending scenes are a native stand-in (state only).
                 G.endings |= 1 << 1
                 G.endings_run |= 1 << 1
@@ -1940,10 +2147,17 @@ final class BattleView: UIView {
                     }
                 }
             } else {
+                // CS_Battle_Lose:1-2 SetBGMVolume 0/.3 + me004 (bgm150_2 / Blackout belong to the Lose dialogue collapsed by the Search stand-in).
+                AudioEngine.shared.musicLevel(0, duration: 0.3)
+                AudioEngine.shared.playSE("me004", ui: true)
                 // CS_Battle_Lose -> StartSearchMode(false) -> SearchSetup(false): --lives, search_begin(false), SaveRun;
                 // then CS_Search_StartFromLose's ShowLevelUp opens the non-over Growth screen.
                 G.lives -= 1
                 search_begin(false)
+                // SearchSetup: result script ended (level 1), SwitchPhase, SearchMusic(false) = bgm160.
+                AudioEngine.shared.musicLevel(1, duration: 0.3)
+                AudioEngine.shared.playSE("SwitchPhase", ui: true)
+                searchMusic(bWin: false)
                 G.where_ = 1
                 G.in_room = false
                 save_run()
@@ -1959,9 +2173,13 @@ final class BattleView: UIView {
             // CS_Battle_Draw: victory_coins + add_coins, then RestartMainGame -> Next = Match.
             let w = victory_coins()
             add_coins(w.coins)
+            // CS_Battle_Draw:1-2 SetBGMVolume 0/.3 + me004; ScriptEnds restores level 1 when the script ends at RestartMainGame.
+            AudioEngine.shared.musicLevel(0, duration: 0.3)
+            AudioEngine.shared.playSE("me004", ui: true)
             dgLog("Match: draw coins=+\(w.coins) total=\(G.coins) run_xp=\(G.run_xp) -> RestartMainGame\n")
             after(dgFast ? 0.08 : 0.8) { [weak self] in
                 guard let self = self, !self.cancelled else { return }
+                AudioEngine.shared.musicLevel(1, duration: 0.3)
                 self.onRematch?()
             }
         }
@@ -2074,6 +2292,9 @@ final class BattleView: UIView {
             self.growthSkipPressed(box)
         }
         h.setVis(sc, "SkipButton", 3)
+        // DGMatch.cpp:519 PlaySE(ExpGauge_Loop, 1, "Exp", true); replace any prior named loop.
+        AudioEngine.shared.stopNamed("Exp", fade: 0)
+        AudioEngine.shared.playSE("ExpGauge_Loop", loop: true, named: "Exp")
         dgLog("Growth: SE ExpGauge_Loop SkipButton shown\n")
         let env = ProcessInfo.processInfo.environment
         if env["DG_GROWTH_SKIP"] != nil {
@@ -2091,13 +2312,18 @@ final class BattleView: UIView {
         let vis = v != o ? 3 : 1
         h.setVis(row, "Image_Arrow", vis)
         h.setVis(row, "Text_New", vis)
-        if v != o { dgLog("Growth: SE StatUp cat=\(k) \(o)->\(v)\n") }
+        if v != o {
+            AudioEngine.shared.playSE("StatUp", ui: true) // DGMatch.cpp:514
+            dgLog("Growth: SE StatUp cat=\(k) \(o)->\(v)\n")
+        }
         h.play("FadeIn", scope: row)
     }
 
     private func growthUp(_ box: MatchGrowthBox, _ l: Int) {
         guard let h = hud else { return }
         if let g = box.gauge { h.play("LevelUp", scope: g, speed: 0.5) }
+        AudioEngine.shared.playSE("LevelUp", ui: true) // DGMatch.cpp:517 Up(): LevelUp then LevelCountUp
+        AudioEngine.shared.playSE("LevelCountUp", ui: true)
         dgLog("Growth: SE LevelUp LevelCountUp level=\(l)\n")
         for k in 0..<4 where level_stat(l, k) != level_stat(box.curLv, k) {
             growthPut1(box, k, level_stat(l, k))
@@ -2138,6 +2364,9 @@ final class BattleView: UIView {
         if G.p_level > box.curLv { growthUp(box, G.p_level) }
         if let g = box.gauge { udgGaugeInit(g, xp: box.X1, level: G.p_level, diff: G.difficulty) }
         if let sc = box.scope { h.setVis(sc, "SkipButton", 1) }
+        // DGMatch.cpp:522 Lp->Stop(); U->SE(ExpGauge_Stop)
+        AudioEngine.shared.stopNamed("Exp", fade: 0)
+        AudioEngine.shared.playSE("ExpGauge_Stop", ui: true)
         dgLog("Growth: SE ExpGauge_Stop x=\(box.X1) p_level=\(G.p_level) lives=\(G.lives) xp=\(G.xp)\n")
         rules_trace("growth gauge end")
         gAfter(dgFast ? 0.02 : 0.2, box) { [weak self] in self?.growthAfterXp(box) }
@@ -2312,6 +2541,7 @@ final class BattleView: UIView {
                 hc.readOnly = false
                 hc.onPick = { [weak self] i in self?.cardPicked(i) }
                 hc.present(cards: oldList, autoFocus: false, hideRight: true)
+                AudioEngine.shared.playSE("Framein", ui: true) // DGMatch.cpp:457 hand opens in DrawCards
                 h.setVis(hc.scope, "StatusCheckButton", 1)
                 // U14 (1.0.1): MENU stays usable while the Drunken Deception hand screen is open.
                 h.setVis(hc.scope, "GameMenuOpenButton", 3)
@@ -2335,8 +2565,10 @@ final class BattleView: UIView {
             return
         }
         drawScope = d
+        h.setVis(d, 3)
         h.setVis(d, "DiscardCoin", 1)
         h.play("FadeIn", scope: d)
+        AudioEngine.shared.playSE("TrickCardServe") // DGMatch.cpp:461
         dgLog("Match: SE TrickCardServe added=\(max(0, G.hand_n - was))\n")
         let special = drinkYou.filter { $0 >= 0 }.map { G.glass[$0].drink }.filter { drinks[$0].card >= 0 }
         var sp = 0
@@ -2367,6 +2599,7 @@ final class BattleView: UIView {
         }
         drawAfter(0.5) { [weak self] in
             guard let self = self, self.phase == .draw, self.drawGen == gen, let h = self.hud else { return }
+            AudioEngine.shared.playSE("TakeTrickCard") // DGMatch.cpp:469
             dgLog("Match: SE TakeTrickCard\n")
             for (k, v) in views.enumerated() {
                 let idx = was + k
@@ -2444,6 +2677,7 @@ final class BattleView: UIView {
             total += c
             dgLog("Match: discard card idx=\(i) gain=\(c) coins=\(G.coins)\n")
         }
+        if !out.isEmpty { AudioEngine.shared.playSE("GainCoins", ui: true) } // DGMatch.cpp:478
         dgLog("Match: SE GainCoins total=\(total) coins=\(G.coins)\n")
         if let d = drawScope, let coin = h.find(d, "DiscardCoin") { h.setText(coin, "Money_text", "\(G.coins)") }
         rules_trace("discard")
@@ -2534,14 +2768,19 @@ final class BattleView: UIView {
         h.setColor(p, "00_Text_Main", DGColor(r: 1, g: 0, b: 0.102, a: 1))
         h.setColor(p, DGColor(r: 1, g: 1, b: 1, a: 1))
         h.setVis(p, "WidgetSwitcher_Bottom", 1)
-        h.setVis(p, "HelpButton_FamTrick", hideHelp ? 1 : 3)
+        h.setVis(p, "HelpButton_FamTrick", hideHelp ? 1 : 4)
         h.setVis(p, "HelpButton_DrunkTrick", 1)
         h.setVis(p, "HorizontalBox_TrickCost", 1)
+        h.button(in: p, named: "HelpButton_FamTrick")?.onPress = { [weak self] in self?.famTutorialPressed(kind: 1) }
+        h.button(in: p, named: "HelpButton_DrunkTrick")?.onPress = { [weak self] in self?.famTutorialPressed(kind: 4) }
     }
 
     private func famShowSuggestion(tok: Int, playOpenSe: Bool = true) {
         guard famRuleOpen, phase == .famRule, let h = hud else { return }
-        if playOpenSe { dgLog("Match: SE OpenInfoPanel\n") }
+        if playOpenSe {
+            AudioEngine.shared.playSE("OpenInfoPanel", ui: true) // DGMatch.cpp:492
+            dgLog("Match: SE OpenInfoPanel\n")
+        }
         // DGMatch.cpp 493/494: S is Overlay z=12, C (WB_Choise) z=20; when the suggestion is rebuilt after a
         // refused change C already exists, so keep S below C like the original stack order.
         let s = h.addComponent("WB_MainGame_SuggestFamRule", below: famChoiceCtl?.scope)
@@ -2549,9 +2788,9 @@ final class BattleView: UIView {
         if let s = s, let p = h.find(s, "Dialogue") {
             let r0 = G.sugg[0], r1 = G.sugg[1]
             applyFamRulePanel(p, rule0: r0, rule1: r1, hideHelp: false)
-            // WB_CommonDialogue's HelpButton_FamTrick is HelpKind 1 (UDGHelp default): UDGUI::Tutorial(HELP_040_TITLE/TEXT).
+            // WB_CommonDialogue's HelpButton_FamTrick is WB_Guide_Button HelpKind 1: UDGHelp -> HELP_040_TITLE/TEXT.
             if let hb = h.button(in: p, named: "HelpButton_FamTrick") {
-                hb.onPress = { [weak self] in self?.famTutorialPressed() }
+                hb.onPress = { [weak self] in self?.famTutorialPressed(kind: 1) }
             }
             if h.animDef("In", scope: p) != nil { h.play("In", scope: p) }
             let heading = p.children.first(where: { $0.node.name == "Text_Heading" })?.text ?? ""
@@ -2604,12 +2843,14 @@ final class BattleView: UIView {
         dgLog("Match: FamRule change ok=\(ok) cost=\(cost) coins=\(G.coins) rule_changes=\(G.rule_changes) sugg=\(G.sugg[0]),\(G.sugg[1])\n")
         rules_trace("rule_change")
         if ok {
+            AudioEngine.shared.playSE("LoseCoins", ui: true) // DGMatch.cpp:495
             dgLog("Match: SE LoseCoins\n")
             famChoiceCtl?.setEnabled(false)
             hudNumbers()
             dgLog("Match: eyes glow changed (stand-in)\n")
             famRulePresentSuggestion(newSuggestion: true)
         } else {
+            AudioEngine.shared.playSE("Error", ui: true) // DGMatch.cpp:495
             dgLog("Match: SE Error\n")
             after(famRuleDelay(0.5)) { [weak self] in
                 guard let self = self, !self.cancelled, self.famRuleOpen, self.phase == .famRule else { return }
@@ -2683,6 +2924,7 @@ final class BattleView: UIView {
         guard let h = hud, idx >= 0, idx < 2 else { return }
         let rule = idx == 0 ? G.rule[0] : G.rule[1]
         guard rule != 0, famHelpScope == nil, famTutorialScope == nil, h.modalScope == nil else { return }
+        AudioEngine.shared.playSE("OpenInfoPanel", ui: true) // DGMatchUI.cpp:388 UDGHelpPage::Ready
         dgLog("Match: SE OpenInfoPanel FamTrickHelp rule=\(rule)\n")
         guard let s = h.addComponent("WB_MainGame_FamTrickHelpDialog") else { return }
         famHelpScope = s
@@ -2700,17 +2942,21 @@ final class BattleView: UIView {
         h.modalScope = s
     }
 
-    private func famTutorialPressed() {
+    /// UDGHelp::Ready: the guide button opens WB_TutorialDialog with Help page HELP_<Page[clamp(HelpKind,0,8)]>.
+    private func famTutorialPressed(kind: Int) {
         guard let h = hud, famHelpScope == nil, famTutorialScope == nil, h.modalScope == nil else { return }
-        dgLog("Match: SE OpenInfoPanel Tutorial HELP_040\n")
+        let pages = ["010", "040", "000", "030", "020", "040", "050", "050", "060"]
+        let page = pages[max(0, min(8, kind))]
+        AudioEngine.shared.playSE("OpenInfoPanel", ui: true) // DGMenus.cpp:214 UDGTutorial::Ready
+        dgLog("Match: SE OpenInfoPanel Tutorial HELP_\(page) kind=\(kind)\n")
         guard let s = h.addComponent("WB_TutorialDialog") else { return }
         famTutorialScope = s
         famTutorialAge = 0
         famTutorialOut = -1
         famTutorialGone = false
         famTutorialPriorFocus = h.focusedButton
-        h.setLoc(s, "Text_Title", table: "Help", key: "HELP_040_TITLE")
-        h.setLoc(s, "Text_Body", table: "Help", key: "HELP_040_TEXT")
+        h.setLoc(s, "Text_Title", table: "Help", key: "HELP_\(page)_TITLE")
+        h.setLoc(s, "Text_Body", table: "Help", key: "HELP_\(page)_TEXT")
         if let ok = h.button(in: s, named: "OkButton") {
             ok.onPress = { [weak self] in self?.famOverlayOk() }
         }
@@ -2940,7 +3186,7 @@ final class BattleView: UIView {
             case "back": self.loadingPauseClose()
             case "change": self.famChoiceCtl?.simulatePress(false)
             case "accept": self.famChoiceCtl?.simulatePress(true)
-            case "help": self.famTutorialPressed()
+            case "help": self.famTutorialPressed(kind: 1)
             case "help0": self.famRuleGuidePressed(idx: 0)
             case "help1": self.famRuleGuidePressed(idx: 1)
             case "helpok": self.famOverlayOk()
@@ -2977,6 +3223,8 @@ final class BattleView: UIView {
             h.play("In", scope: g)
         }
         dgLog("Match: guide=\(uiT(guide))\n")
+        // Hud0->Show("StatusCheckButton", Mode == EMode::Match && !bCancel && !FreeGlass.Num()); the port has no FreeGlass flow.
+        h.show("StatusCheckButton", !cancel)
         if cancel, let node = WBStore.shared.component("WB_Common_TrickCancelButton") {
             let t = WBTreeView(component: node)
             t.frame = CGRect(x: 1510, y: 850, width: 220, height: 60)
@@ -2986,6 +3234,8 @@ final class BattleView: UIView {
         }
         // UDGDirector::PickGlass: View(bCancel ? EView::Normal : EView::Near, .4f)
         if cancel { viewNormal() } else { viewNearPick() }
+        // bWallLoop = bView && !bCancel; WallT = 0 (Match mode, no FreeGlass): bottle wall light pulse while picking.
+        barv.wallLoop = !cancel
         for i in 0..<3 { w.glassLook(i) }
         w.setNeedsDisplay()
         let ov = TouchCatcher(frame: bounds)
@@ -3006,9 +3256,18 @@ final class BattleView: UIView {
         guard !pickFinished, let w = world, let b = bar else { return }
         let hit = w.glassAtPoint(pt, bar: b, size: bounds.size, ok: pickOk)
         guard hit != pickHover else { return }
+        let prev = pickHover
         pickHover = hit
         for i in 0..<3 { w.glassLook(i, hot: i == hit) }
         w.setNeedsDisplay()
+        // Pick->OnHover: Board()->Drink(BottlePic, DrinkName) when Match and known; Pick->OnLeave: Board()->Front().
+        // ADGBoard's 3D back face (WB_MainGame_Board_Drink) is not rendered by the Swift port: log the requested state.
+        if hit >= 0 && G.glass[hit].known {
+            let d = G.glass[hit].drink
+            dgLog("Match: board drink preview (stand-in, ADGBoard pending) glass=\(hit) drink=\(d) pic=\(MatchWorldView.bottlePic(d)) name=\(MatchWorldView.drinkName(d))\n")
+        } else if prev >= 0 {
+            dgLog("Match: board front (stand-in, ADGBoard pending)\n")
+        }
     }
 
     private func pickGlassTap(_ pt: CGPoint) {
@@ -3024,11 +3283,15 @@ final class BattleView: UIView {
         pickOverlay?.removeFromSuperview(); pickOverlay = nil
         pickCancelBtn?.removeFromSuperview(); pickCancelBtn = nil
         pickHover = -1
+        // bWallLoop = false; Board()->Front(); ... Hud0->Show("StatusCheckButton", false)
+        bar?.wallLoop = false
         if let h = hud {
             if let g = h.find("SelectGlassGuide") {
                 h.play("Out", scope: g) { [weak h] in h?.show("SelectGlassGuide", false) }
             } else { h.show("SelectGlassGuide", false) }
+            h.show("StatusCheckButton", false)
         }
+        dgLog("Match: board front (stand-in, ADGBoard pending)\n")
         if let prev = pickPrevRig, let b = bar {
             b.setRig(baseUE: prev.0, yaw: -90, pitch: prev.1, fov: 70)
         }
@@ -3037,7 +3300,13 @@ final class BattleView: UIView {
             for i in 0..<3 { w.glassLook(i) }
             w.setNeedsDisplay()
         }
-        if at >= 0 { dgLog("Match: SE SelectGlass glass=\(at)\n") } else { dgLog("Match: SE CancelSelected\n") }
+        if at >= 0 {
+            AudioEngine.shared.playSE("SelectGlass") // DGMatch.cpp:369 PickGlass result
+            dgLog("Match: SE SelectGlass glass=\(at)\n")
+        } else {
+            AudioEngine.shared.playSE("CancelSelected", ui: true)
+            dgLog("Match: SE CancelSelected\n")
+        }
         let cb = pickCompletion
         pickCompletion = nil
         pickOk = []

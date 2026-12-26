@@ -68,6 +68,11 @@ struct BarPostU {
     var p3: SIMD4<Float> = SIMD4<Float>(0, 0, 0, 1.0)
 }
 
+/// Must match `struct DofU` in BarShaders.post: (focusDistance m, coc gain, near, far)
+struct BarDofU {
+    var p: SIMD4<Float> = .zero
+}
+
 // MARK: - Material
 
 final class BarMaterial {
@@ -137,6 +142,10 @@ struct BarDrawState {
     var famEnabled = true
     var debugMode: Int = 0
     var eventMode: Bool = true
+    /// WallGlow curve K (DGMatch.cpp WallGlow): 1 outside the select-glass stage; loops 1 -> .3 -> 1 every 0.5 s while choosing.
+    var wallGlowK: Float = 1.0
+    /// Focus distance in metres along the camera forward axis to the Fam billboard (M_DG_Dof FocalDistance).
+    var focusDistance: Float = 2.0
 }
 
 // MARK: - Renderer
@@ -238,7 +247,23 @@ final class BarRenderer {
     var famDimMG: Float = 0.84
     var backPaleMG: Float = 0.55
     var evSpot22Scale: Float = 1.0
-    var evSpot23Scale: Float = 1.0
+    // G08 EV corridor calibration (all reversible with DG_S23=1 / DG_S25=1 / DG_EVAMB=0 / DG_EVK=0.15):
+    //  - SpotLight_23 (1800 Cd, 80 deg fill from above/behind) flooded MI_Floor01 through the legacy falloff -> floor
+    //    read near-white; 0.6 brings it back below clip while keeping the corridor lit.
+    //  - SpotLight_25 (22700 Cd, 7.75 deg pool onto the stool) saturated to pure white with no highlight detail -> 12%.
+    var evSpot23Scale: Float = 0.6
+    var evSpot25Scale: Float = 0.12
+    // legacy (non-inverse-square) falloff coefficient dist2*k+1; was hard-coded 0.15 in bar_fragment.
+    private(set) var evFalloffK: Float = 0.15
+    // pre-exposure ambient fill added in Event mode to approximate the GI bounce our forward renderer lacks
+    private(set) var evAmbientScale: Float = 1.0
+    private(set) var bloomMul: Float = 1.0
+    private(set) var bloomThreshold: Float = 1.0
+    private(set) var backlightPleatFreq: Float = 70.0
+    // G08: how strongly the unlit shelf bottle cards follow the WallGlow curve while choosing a glass
+    // (0 = static cards as before, 1 = cards dim fully with the panel). DG_BCOUPLE overrides.
+    private(set) var bottleGlowCouple: Float = 0.3
+    var dofFstop: Float = 0.45
 
     func setDof(_ v: Float) { dofAmount = v }
 
@@ -323,6 +348,14 @@ final class BarRenderer {
         if let v = env["DG_BPALE"], let f = Float(v) { backPaleMG = f }
         if let v = env["DG_S22"], let f = Float(v) { evSpot22Scale = f }
         if let v = env["DG_S23"], let f = Float(v) { evSpot23Scale = f }
+        if let v = env["DG_S25"], let f = Float(v) { evSpot25Scale = f }
+        if let v = env["DG_EVK"], let f = Float(v) { evFalloffK = f }
+        if let v = env["DG_EVAMB"], let f = Float(v) { evAmbientScale = f }
+        if let v = env["DG_FSTOP"], let f = Float(v) { dofFstop = f }
+        if let v = env["DG_BLOOM"], let f = Float(v) { bloomMul = f }
+        if let v = env["DG_BLOOMT"], let f = Float(v) { bloomThreshold = f }
+        if let v = env["DG_PLEAT"], let f = Float(v) { backlightPleatFreq = f }
+        if let v = env["DG_BCOUPLE"], let f = Float(v) { bottleGlowCouple = f }
         if let v = env["DG_AMBCOL"] {
             let p = v.split(separator: ",").compactMap { Float($0) }
             if p.count >= 3 { ambientTint = SIMD3<Float>(p[0], p[1], p[2]) }
@@ -626,6 +659,9 @@ final class BarRenderer {
             if leaf.hasPrefix("bottlelight_Inst") {
                 m.noCull = true; m.flags |= 16
                 m.tint = SIMD4<Float>(68.330666 * wallBoost, 16.63703 * wallBoost, 43.608406 * wallBoost, 0.46087)
+                // G08: flags bit 64 = vertical pleat/fabric modulation on the unlit backlight panels
+                // (emissiveColor.x/y carry the per-panel phase and pleat frequency from the draw call).
+                m.flags |= 64
             }
             if leaf == "MI_BottleLight_Event000" {
                 m.tint = SIMD4<Float>(m.tint.x * evBottleBoost, m.tint.y * evBottleBoost, m.tint.z * evBottleBoost, 1.0)
@@ -753,6 +789,15 @@ final class BarRenderer {
             m.flags |= 4 | 16
             m.tint = SIMD4<Float>(bottleBoost, bottleBoost, bottleBoost, 1.0)
             m.emissiveStrength = 1.0
+        }
+        // WallGlow backlight planes when bar_orig_mats.json has no entry: unlit, two-sided, alpha .46087,
+        // tint = Param * K with K supplied per frame (see drawList). flags bit 64 = pleat modulation.
+        if leaf.hasPrefix("bottlelight_Inst") {
+            m.unlit = true
+            m.additive = false
+            m.noCull = true
+            m.flags |= 4 | 16 | 64
+            m.tint = SIMD4<Float>(68.330666 * wallBoost, 16.63703 * wallBoost, 43.608406 * wallBoost, 0.46087)
         }
 
         matCache[p] = m
@@ -887,6 +932,7 @@ final class BarRenderer {
             if eventMode {
                 if l.name == "SpotLight_22" { intensity *= evSpot22Scale }
                 if l.name == "SpotLight_23" { intensity *= evSpot23Scale }
+                if l.name == "SpotLight_25" { intensity *= evSpot25Scale }
             }
             switch l.kind {
             case "directionallight":
@@ -1082,8 +1128,16 @@ final class BarRenderer {
         frame.shadowVP1 = shadowSetup.count > 1 ? shadowSetup[1].vp : matrix_identity_float4x4
         frame.shadowVP2 = shadowSetup.count > 2 ? shadowSetup[2].vp : matrix_identity_float4x4
         frame.shadowVP3 = shadowSetup.count > 3 ? shadowSetup[3].vp : matrix_identity_float4x4
-        frame.misc = SIMD4<Float>(state.time, Float(lights.count), Float(state.debugMode), 0)
+        frame.misc = SIMD4<Float>(state.time, Float(lights.count), Float(state.debugMode), evFalloffK)
         frame.ambient = SIMD4<Float>(state.ambient.x * ambientScale * ambientTint.x, state.ambient.y * ambientScale * ambientTint.y, state.ambient.z * ambientScale * ambientTint.z, state.ambientSpec)
+        if state.eventMode {
+            // G08 EV corridor fill: without GI bounce the camera-facing (+y) faces of the right pillar arch
+            // (StaticMeshActor_107/108) only receive SpotLight_22's grazing NdotL (~0.09-0.15) and go black.
+            // A small pre-exposure ambient (after exposure*0.0664 -> ~0.16) stands in for the missing bounce.
+            frame.ambient.x += 2.4 * evAmbientScale
+            frame.ambient.y += 2.5 * evAmbientScale
+            frame.ambient.z += 3.2 * evAmbientScale
+        }
 
         guard let cb = queue.makeCommandBuffer() else { return }
         let sceneList = state.eventMode ? drawablesEvent : drawablesMain
@@ -1186,12 +1240,30 @@ final class BarRenderer {
                     // opaque unlit bottle cards: keep Event000 shelf bottles in the same saturation range as MainGame
                     obj.tint = SIMD4<Float>(obj.tint.x * evBottleCardScale, obj.tint.y * evBottleCardScale, obj.tint.z * evBottleCardScale, obj.tint.w)
                 }
-                if !state.eventMode && backPaleMG > 0.0 && d.mat.name.contains("bottlelight_Inst") {
+                let isBacklight = d.mat.name.contains("bottlelight_Inst")
+                if !state.eventMode && backPaleMG > 0.0 && isBacklight {
                     let c = SIMD3<Float>(obj.tint.x, obj.tint.y, obj.tint.z)
                     let m = max(c.x, max(c.y, c.z))
                     let target = SIMD3<Float>(m * 0.82, m * 0.84, m * 0.88)
                     let t = simd_mix(c, target, SIMD3<Float>(repeating: backPaleMG))
                     obj.tint = SIMD4<Float>(t.x, t.y, t.z, obj.tint.w)
+                }
+                if isBacklight {
+                    // G08 backlight panels: fixed per-panel pleat phase from the world centroid so the nine panels
+                    // do not read as one flat sheet; emissiveColor.y = pleat frequency (rad/m, DG_PLEAT).
+                    let wp = d.model.columns.3
+                    obj.emissiveColor = SIMD4<Float>(wp.x * 3.1 + wp.y * 2.3 + wp.z * 1.7, backlightPleatFreq, 0, 0)
+                    // WallGlow K (DGMatch.cpp WallGlow): steady 1 outside select-glass, .3->1 ramp looping while
+                    // choosing. state.wallGlowK is driven by BarStageView (bWallLoop while picking a glass).
+                    let k = max(state.wallGlowK, 0.0)
+                    obj.tint = SIMD4<Float>(obj.tint.x * k, obj.tint.y * k, obj.tint.z * k, obj.tint.w)
+                }
+                let isBottleCard = !state.eventMode && (d.mat.flags & 4) != 0 && (d.mat.name.contains("MIS_T_") || d.mat.name.contains("MI_T_"))
+                if isBottleCard && state.wallGlowK < 0.9999 && bottleGlowCouple > 0.0 {
+                    // G08: shelf bottle cards are unlit here; couple them weakly to the WallGlow curve so the shelf
+                    // visibly responds to the panel behind it (original response comes from real lights + GI).
+                    let ck = 1.0 - (1.0 - state.wallGlowK) * min(max(bottleGlowCouple, 0.0), 1.0)
+                    obj.tint = SIMD4<Float>(obj.tint.x * ck, obj.tint.y * ck, obj.tint.z * ck, obj.tint.w)
                 }
                 enc.setVertexBytes(&obj, length: MemoryLayout<BarObjectU>.stride, index: 2)
                 enc.setFragmentBytes(&obj, length: MemoryLayout<BarObjectU>.stride, index: 1)
@@ -1224,10 +1296,19 @@ final class BarRenderer {
         // Femme is composited after the post-process pass (crisp, chroma-keyed, display-referred)
         let famActive = state.famEnabled && state.famTex != nil && state.famModel != nil && famPrim != nil
 
-        // ---- Depth-of-field: blur the 3D scene behind Femme (half-res separable gaussian)
+        // ---- Depth of field (M_DG_Dof, DofMode 2: only what lies behind the focus plane is blurred)
         // Special Effects OFF suppresses post-process special effects (DOF/bloom/vignette/grain).
         let fxOn = state.specialEffects
-        let dofOn = fxOn && dofAmount > 0.001 && dofA != nil && dofB != nil
+        // DGScript.cpp:565-578: Mm = 6.912 / (tan(F/2) / Asp), D10 = 10 * Focal,
+        // CocRadius = Mm*Mm / Fstop / (max(D10, Mm+1) - Mm) * .036169 / Asp * 1.5 * DofK (Focal/D10/Mm in cm).
+        let fovRad = fovX * Float.pi / 180
+        let focalM = max(state.focusDistance, 0.01)
+        let focalCm = focalM * 100
+        let mmCam = 6.912 / max(tan(fovRad * 0.5) / aspect, 1e-4)
+        let d10 = focalCm * 10
+        let cocRad = mmCam * mmCam / max(dofFstop, 0.1) / max(max(d10, mmCam + 1) - mmCam, 1e-3) * 0.036169 / aspect * 1.5 * dofAmount
+        let cocGain = min(max(d10 / max(d10 - mmCam * 0.01, 1e-3), 0.5), 4.0)
+        let dofOn = fxOn && dofAmount > 0.001 && cocRad > 1e-5 && dofA != nil && dofB != nil
         if dofOn, let da = dofA, let db = dofB {
             func pass(_ pipeline: MTLRenderPipelineState, _ dst: MTLTexture) -> MTLRenderCommandEncoder {
                 let pd = MTLRenderPassDescriptor()
@@ -1246,9 +1327,11 @@ final class BarRenderer {
                 e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 e.endEncoding()
             }
-            // two blur iterations (spread in half-res texels, scaled to output height)
-            let hs = Float(h) / 1080.0 * dofAmount
-            let spreads: [Float] = [1.2 * hs, 1.8 * hs]
+            // two separable gaussian iterations. Blur radius follows the original CocRadius (fraction of
+            // screen height): at the focus plane it gives a half-res radius of cocRad*h/2 px, and the two
+            // iterations together have sigma 3.656*a half-res texels (a = 1 reproduces the old 1.2/1.8 baseline).
+            let cocA = min(max(cocRad * Float(h) * 0.5 / 7.31, 0.2), 3.0)
+            let spreads: [Float] = [1.2 * cocA, 1.8 * cocA]
             for sp in spreads {
                 do {
                     let e = pass(pDofBlur, db)
@@ -1273,11 +1356,9 @@ final class BarRenderer {
         // camera PP override (SetVignette): replaces the base vignette while > 0; otherwise the volume default applies
         let effVig: Float = !fxOn ? 0 : (state.extraVignette > 0.0001 ? state.extraVignette : modePP.p0.z)
 
-        // ---- Composite: blurred background + crisp Fam layer -> combined
+        // ---- Composite: depth-aware DOF (sharp foreground / blurred background) -> combined.
+        // The Fam layer is composited crisp after the post pass, exactly as before.
         if let comb = combined {
-            var postC = modePP
-            postC.p3.x = state.time
-            if !fxOn { postC.p0.x = 0; postC.p0.z = 0; postC.p0.w = 0 }
             let pd = MTLRenderPassDescriptor()
             pd.colorAttachments[0].texture = comb
             pd.colorAttachments[0].loadAction = .dontCare
@@ -1285,18 +1366,23 @@ final class BarRenderer {
             if let e = cb.makeRenderCommandEncoder(descriptor: pd) {
                 e.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(w), height: Double(h), znear: 0, zfar: 1))
                 e.setRenderPipelineState(pCombine)
-                e.setFragmentTexture(dofOn ? dofA : sceneLinear, index: 0)
-                e.setFragmentTexture(zeroTex, index: 1)
-                e.setFragmentBytes(&postC, length: MemoryLayout<BarPostU>.stride, index: 0)
+                e.setFragmentTexture(sceneLinear, index: 0)
+                e.setFragmentTexture(dofOn ? dofA : sceneLinear, index: 1)
+                e.setFragmentTexture(sceneDepth, index: 2)
+                // coc gain 0 disables the blur weight entirely (DOF off / special effects off)
+                var dofU = BarDofU(p: SIMD4<Float>(focalM, dofOn ? cocGain : 0, near, far))
+                e.setFragmentBytes(&dofU, length: MemoryLayout<BarDofU>.stride, index: 0)
                 e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 e.endEncoding()
             }
         }
 
-        // ---- bloom bright
+        // ---- bloom bright (eventPP BloomIntensity, threshold 1.0 by default; DG_BLOOM / DG_BLOOMT for tuning)
         var post = modePP
         post.p3.x = state.time
         post.p0.z = effVig
+        post.p0.x *= bloomMul
+        post.p0.y = bloomThreshold
         if !fxOn { post.p0.x = 0; post.p0.w = 0 }
         post.p3.z = 0.0
         post.p3.w = 1.0 - state.darken

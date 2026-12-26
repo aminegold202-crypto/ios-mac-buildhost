@@ -21,6 +21,9 @@ final class WBNodeView: UIView {
     var navFocused = false
     var navPressed = false
     var onPress: (() -> Void)? = nil
+    /// UDGButton::SoundClick / SoundFocus overrides (DGScreen.cpp:46,62,324); nil = ClickButton / FocusButton.
+    var soundClick: String? = nil
+    var soundFocus: String? = nil
     var needsFocusFirst = false
     var blurOverride: CGFloat? = nil
     var dynamicText: String? = nil
@@ -294,7 +297,7 @@ final class WBNodeView: UIView {
             if p["Size"] != nil { let v = vec2(p["Size"]); size = CGSize(width: max(0, v.x), height: max(0, v.y)) } else { size = .zero }
         case "BCS_ButtonGuideGlyph":
             let act = guideAction() ?? -1
-            if act == 3 || act == 5 { size = guideGlyphSize() }
+            if act == 3 || act == 4 || act == 5 { size = guideGlyphSize() }
             else { size = .zero }
         default:
             if !children.isEmpty {
@@ -354,10 +357,27 @@ final class WBNodeView: UIView {
                 a[.shadow] = sh
             }
         }
-        if let fp = asDict(node.props["Font"]), let o = asDict(fp["OutlineSettings"]), num(o["OutlineSize"]) > 0 {
-            let oc = parseColor(o["OutlineColor"], DGColor(r: 0, g: 0, b: 0, a: 0.85))
-            a[.strokeColor] = oc.ui
-            a[.strokeWidth] = -Double(max(1, num(o["OutlineSize"])))
+        if let fp = asDict(node.props["Font"]) {
+            let o = asDict(fp["OutlineSettings"]) ?? [:]
+            var outlineSize = num(o["OutlineSize"], 0)
+            var outlineColor = parseColor(o["OutlineColor"], DGColor(r: 0, g: 0, b: 0, a: 0.85))
+            // DGData.cpp:205-208: the glow material of the original lettering is drawn as an
+            // outline of the same colour (BlackBelt uses 3px / slate translucent; otherwise 4px black).
+            if let mat = strv(fp["FontMaterial"]), mat.contains("FontGlow_Outline") {
+                if mat.hasSuffix("BlackBelt") {
+                    outlineSize = 3
+                    outlineColor = DGColor(r: 0.182, g: 0.238, b: 0.249, a: 0.6)
+                } else {
+                    outlineSize = 4
+                    outlineColor = DGColor(r: 0, g: 0, b: 0, a: 0.85)
+                }
+            }
+            if outlineSize > 0 {
+                a[.strokeColor] = outlineColor.ui
+                // Slate's OutlineSize is in pixels; UIKit's strokeWidth is a percentage of the
+                // font point size, so the pre-existing `-size` approximation is kept here.
+                a[.strokeWidth] = -Double(max(1, outlineSize))
+            }
         }
         return a
     }
@@ -836,7 +856,9 @@ final class WBNodeView: UIView {
 
     // MARK: BCS_ButtonGuideGlyph (keycap tiles)
 
-    /// Action codes from the original widget: 3 = WASD move, 5 = ESC back.
+    /// Action codes from UDGUI::Glyph (DGUI.cpp:278) / UDGGlyph::Action:
+    /// 3 = WASD (asset default in WB_InteractInputButton), 4 = WASD ("Move" guide: DGSearch.cpp:434 sets
+    /// KeyGlyph->Action = 4), 5 = ESC back.
     private func guideAction() -> Int? {
         guard node.cls == "BCS_ButtonGuideGlyph" else { return nil }
         guard let a = node.props["Action"] else { return nil }
@@ -847,7 +869,7 @@ final class WBNodeView: UIView {
         let th = round(fs * 0.95)                 // tile height
         let gap = max(2, round(fs * 0.11))        // tile gap
         switch guideAction() ?? -1 {
-        case 3: return CGSize(width: th * 4 + gap * 3, height: th)
+        case 3, 4: return CGSize(width: th * 4 + gap * 3, height: th)
         case 5: return CGSize(width: round(th * 1.5), height: th)
         default: return .zero
         }
@@ -857,7 +879,7 @@ final class WBNodeView: UIView {
         let keys: [String]
         var wide = false
         switch act {
-        case 3: keys = ["W", "A", "S", "D"]
+        case 3, 4: keys = ["W", "A", "S", "D"]
         case 5: keys = ["ESC"]; wide = true
         default: return
         }
@@ -1009,7 +1031,7 @@ enum HandAnim {
 
 // MARK: - WBTreeView
 
-final class WBTreeView: UIView, DGRemoteTouchable {
+final class WBTreeView: UIView, DGRemoteTouchable, DGPlatformSuspendable {
     let screenName: String
     var rootView: WBNodeView!
     var rootAnims: [String: JObj] = [:]
@@ -1035,6 +1057,22 @@ final class WBTreeView: UIView, DGRemoteTouchable {
     var onBackSwipe: (() -> Void)? = nil
     /// UDGGameMenu pause: the match HUD tree freezes (age, animations, movies, tick handlers) while a menu is open.
     var tickPaused = false
+    /// G14: saved tickPaused across a platform suspend so resuming restores the menu-pause state.
+    private var dgSuspendSavedTickPaused: Bool? = nil
+
+    func dgPlatformSuspend() {
+        guard dgSuspendSavedTickPaused == nil else { return }
+        dgSuspendSavedTickPaused = tickPaused
+        tickPaused = true
+        cancelTouch()
+        remoteTouchId = nil
+    }
+    func dgPlatformResume() {
+        guard let saved = dgSuspendSavedTickPaused else { return }
+        dgSuspendSavedTickPaused = nil
+        lastTime = CACurrentMediaTime()
+        tickPaused = saved
+    }
     /// Non-nil for trees that instantiate a component widget (e.g. WB_MainGame_SelectGlassGuide) whose root
     /// does not fill the 1920x1080 stage; the root is laid out at this fixed size instead.
     private var fixedRootSize: CGSize? = nil
@@ -1206,7 +1244,7 @@ final class WBTreeView: UIView, DGRemoteTouchable {
         relayout()
     }
     func setLoc(_ name: String, table: String, key: String) {
-        if let s = TextDB.shared.text(table: table, key: key) { setText(name, s) }
+        setText(name, TextDB.shared.text(table: table, key: key))
     }
     func setImage(_ name: String, _ asset: String, keepSize: Bool = false) {
         guard let v = find(name) else { return }
@@ -1286,7 +1324,10 @@ final class WBTreeView: UIView, DGRemoteTouchable {
             applyNavColor(nb, focused: true)
             nb.setNeedsDisplay()
         }
-        if !quiet { onFocusChange?(b) }
+        if !quiet {
+            if let b = b { AudioEngine.shared.playSE(b.soundFocus ?? "FocusButton", ui: true) }
+            onFocusChange?(b)
+        }
     }
     private func applyNavColor(_ b: WBNodeView, focused: Bool) {
         guard let nt = findDesc(b, where: { $0.node.name == "NavText" }) else { return }
@@ -1418,8 +1459,13 @@ final class WBTreeView: UIView, DGRemoteTouchable {
             pc.setNeedsDisplay()
             let local = pc.convert(pt, from: self)
             if pc.bounds.contains(local), isInteractive(pc) {
-                if let hit = buttonHit(at: pt), hit === pc { pc.onPress?() }
-                else if buttonHit(at: pt) == nil { pc.onPress?() }
+                let hit = buttonHit(at: pt)
+                if (hit === pc) || hit == nil {
+                    // DGScreen.cpp:62/324 UDGButton press sound (SoundClick override, default ClickButton)
+                    AudioEngine.shared.playSE(pc.soundClick ?? "ClickButton", ui: true)
+                    if let hit = hit, hit === pc { pc.onPress?() }
+                    else if hit == nil { pc.onPress?() }
+                }
             }
         }
         pressCandidate = nil
@@ -1506,7 +1552,7 @@ final class WBTreeView: UIView, DGRemoteTouchable {
     }
     func setLoc(_ scope: WBNodeView?, _ name: String, table: String, key: String) {
         guard let scope = scope, let v = find(scope, name) else { return }
-        if let s = TextDB.shared.text(table: table, key: key) { v.dynamicText = s; v.setNeedsDisplay(); relayout() }
+        v.dynamicText = TextDB.shared.text(table: table, key: key); v.setNeedsDisplay(); relayout()
     }
     func setImage(_ scope: WBNodeView?, _ name: String, _ asset: String, keepSize: Bool = false) {
         guard let scope = scope, let v = find(scope, name) else { return }

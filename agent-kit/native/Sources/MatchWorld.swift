@@ -163,7 +163,7 @@ final class DGSprite {
 
 // MARK: - MatchWorldView (stage sprites projected through the real MainGame camera)
 
-final class MatchWorldView: UIView {
+final class MatchWorldView: UIView, DGPlatformSuspendable {
     weak var bar: BarStageView?
     var onFrame: ((CGFloat) -> Void)?
 
@@ -171,6 +171,7 @@ final class MatchWorldView: UIView {
     private var lastT: CFTimeInterval = 0
     /// UDGGameMenu pause (SetGamePaused): freeze world animation while the pause overlay is open.
     var paused = false
+    private var dgSuspendSavedPaused: Bool? = nil
     var sprites: [DGSprite] = []
 
     // bottles / tray
@@ -222,6 +223,20 @@ final class MatchWorldView: UIView {
         }
     }
     deinit { link?.invalidate() }
+
+    // G14: freeze world sprites while the app is inactive/background/interrupted, restoring the
+    // menu-pause state on return (the display-link step skips work when `paused`).
+    func dgPlatformSuspend() {
+        guard dgSuspendSavedPaused == nil else { return }
+        dgSuspendSavedPaused = paused
+        paused = true
+    }
+    func dgPlatformResume() {
+        guard let saved = dgSuspendSavedPaused else { return }
+        dgSuspendSavedPaused = nil
+        lastT = CACurrentMediaTime()
+        paused = saved
+    }
 
     @objc private func step() {
         let now = CACurrentMediaTime()
@@ -672,6 +687,6 @@ final class MatchWorldView: UIView {
     static let bottleArt = ["00_Hellmouth_010", "00_Hellquila_020", "01_Water_030", "01_Hellspirytus_040", "01_Lucifabsinthe_050", "01_Belphemead_060", "01_Asmoretto_070", "01_Satavodka_080", "01_Mamontreau_090", "01_Leviavit_100", "01_Beelzebourbon_110", "01_Astarquila_120"]
     static func bottlePic(_ d: Int) -> String { "T_BOTTLE_I_" + bottleArt[max(0, min(11, d))] }
     static func drinkName(_ d: Int) -> String {
-        TextDB.shared.text(table: "Drink", key: "SYS_02BOT_\((d + 1) * 10)_00") ?? GameData.shared.drinks[max(0, min(11, d))].displayName
+        TextDB.shared.text(table: "Drink", key: "SYS_02BOT_\((d + 1) * 10)_00")
     }
 }

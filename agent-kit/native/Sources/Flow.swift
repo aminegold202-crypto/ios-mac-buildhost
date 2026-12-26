@@ -2,10 +2,10 @@ import UIKit
 
 // MARK: - Text helpers
 
-func sysT(_ k: String) -> String { TextDB.shared.text(table: "System", key: k) ?? "" }
-func uiT(_ k: String) -> String { TextDB.shared.text(table: "UI", key: k) ?? "" }
-func evT(_ k: String) -> String { TextDB.shared.text(table: "Event", key: k) ?? "" }
-func helpT(_ k: String) -> String { TextDB.shared.text(table: "Help", key: k) ?? "" }
+func sysT(_ k: String) -> String { TextDB.shared.text(table: "System", key: k) }
+func uiT(_ k: String) -> String { TextDB.shared.text(table: "UI", key: k) }
+func evT(_ k: String) -> String { TextDB.shared.text(table: "Event", key: k) }
+func helpT(_ k: String) -> String { TextDB.shared.text(table: "Help", key: k) }
 func storySplit(_ s: String) -> [String] {
     s.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n").filter { !$0.isEmpty }
 }
@@ -19,6 +19,8 @@ var dgDebugSeedsPending = true
 final class DialogueRunner {
     let text: StoryText
     let lines: [[String]]
+    /// Optional per-line voice key (DGScript.cpp:867-871: Dialogue text key -> /Game/Bacchus/Audio/Voice/<key>).
+    let voices: [[String]]
     let cps: CGFloat
     let autoDelay: Double
     var autoAdvance: Bool
@@ -29,9 +31,10 @@ final class DialogueRunner {
     var onFinish: (() -> Void)?
     var onLineShown: ((Int) -> Void)?
 
-    init(text: StoryText, lines: [[String]], cps: CGFloat = 24, autoDelay: Double = 2.2, autoAdvance: Bool = true, onLineShown: ((Int) -> Void)? = nil) {
+    init(text: StoryText, lines: [[String]], cps: CGFloat = 24, autoDelay: Double = 2.2, autoAdvance: Bool = true, voices: [[String]] = [], onLineShown: ((Int) -> Void)? = nil) {
         self.text = text
         self.lines = lines
+        self.voices = voices
         self.cps = cps
         self.autoDelay = autoDelay
         self.autoAdvance = autoAdvance
@@ -47,6 +50,7 @@ final class DialogueRunner {
         if idx > 0 { onLineShown?(idx) }
         text.storyLines = lines[idx]
         text.instant = dgFast
+        startVoice(idx)
         text.startTyping(cps: cps) { [weak self] in
             guard let self = self, !self.cancelled else { return }
             if self.autoAdvance { self.schedule() }
@@ -90,15 +94,23 @@ final class DialogueRunner {
         if idx > 0 { onLineShown?(idx) }
         text.storyLines = lines[idx]
         text.instant = true
+        startVoice(idx)
         text.startTyping(cps: cps) { [weak self] in
             guard let self = self, !self.cancelled, self.autoAdvance else { return }
             self.schedule()
         }
     }
 
+    /// DGScript.cpp:326-327 Say(): VoiceStop(false) then Speak(key); empty/missing key = no voice.
+    private func startVoice(_ n: Int) {
+        guard voices.indices.contains(n), let key = voices[n].first, !key.isEmpty else { return }
+        AudioEngine.shared.dialogueVoice(key)
+    }
+
     private func finish() {
         guard !finished else { return }
         finished = true
+        AudioEngine.shared.stopVoice()
         text.stop()
         let cb = onFinish
         onFinish = nil
@@ -108,6 +120,7 @@ final class DialogueRunner {
     func cancel() {
         cancelled = true
         finished = true
+        AudioEngine.shared.stopVoice()
         text.stop()
     }
 }
@@ -138,6 +151,10 @@ final class StageVC: UIViewController {
     var debugScreen: String? = nil
     /// The current run_t has been set up by UDGUI::NewGame / UDGDirector::LoadRun since the title screen.
     private var runPrepared = false
+    /// G14: DialogueRunner was running when the app went inactive/background (snapshot for resume).
+    private var dgRunnerWasRunning = false
+    /// G14: Flow timers/animations that come due while the platform is suspended, run in order on resume.
+    private var dgDeferred: [() -> Void] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -149,6 +166,7 @@ final class StageVC: UIViewController {
         view.addSubview(stage)
         TextDB.shared.setLanguage(Settings.shared.effectiveLanguage)
         progress_load()
+        PlatformLifecycle.shared.noteProgressLoaded()
         showTitle()
         if ProcessInfo.processInfo.environment["DG_V12SELFTEST"] != nil { v12_rules_selftest() }
         if ProcessInfo.processInfo.environment["DG_V12SETTEST"] != nil { v12_settings_selftest() }
@@ -204,9 +222,14 @@ final class StageVC: UIViewController {
 
     /// Deliver a pointer event from the live viewer. Coordinates are normalized to the 1920x1080 stage.
     func dgRemoteTouch(phase: String, id: Int, nx: Double, ny: Double) {
+        // G14: a backgrounded/inactive/interrupted app takes no pointer input (the game is frozen).
+        guard !PlatformLifecycle.shared.suspended else { return }
         let cx = CGFloat(min(1.0, max(0.0, nx))) * 1920.0
         let cy = CGFloat(min(1.0, max(0.0, ny))) * 1080.0
         let sp = CGPoint(x: cx, y: cy)
+        if phase == "began" || phase == "moved" {
+            DGTouchPointer.shared.noteRemoteTouch(stagePoint: sp, in: stage)
+        }
         switch phase {
         case "began":
             if remoteTouches[id] != nil { return }
@@ -275,6 +298,14 @@ final class StageVC: UIViewController {
         let tok = screenToken
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self = self, self.screenToken == tok else { return }
+            // G14: while inactive/background/interrupted the flow timeline is held and flushed on resume.
+            if PlatformLifecycle.shared.suspended {
+                self.dgDeferred.append { [weak self] in
+                    guard let self = self, self.screenToken == tok else { return }
+                    fn()
+                }
+                return
+            }
             fn()
         }
     }
@@ -282,8 +313,22 @@ final class StageVC: UIViewController {
     /// animated transition preserving screenToken guard
     func animate(_ duration: Double, _ animations: @escaping () -> Void, then: @escaping () -> Void) {
         let tok = screenToken
+        if PlatformLifecycle.shared.suspended {
+            dgDeferred.append { [weak self] in
+                guard let self = self, self.screenToken == tok else { return }
+                self.animate(duration, animations, then: then)
+            }
+            return
+        }
         UIView.animate(withDuration: duration, animations: animations) { _ in
             guard self.screenToken == tok else { return }
+            if PlatformLifecycle.shared.suspended {
+                self.dgDeferred.append { [weak self] in
+                    guard let self = self, self.screenToken == tok else { return }
+                    then()
+                }
+                return
+            }
             then()
         }
     }
@@ -357,6 +402,8 @@ final class StageVC: UIViewController {
         tree.frame = stage.bounds
         stage.addSubview(tree)
         current = tree
+        // DGMenus.cpp:155 UDGTitle::Ready -> U->BGM("bgm010") (re-entry with same cue keeps playing)
+        AudioEngine.shared.playBGM("bgm010", fade: 1)
         tree.show("Overlay_Challenge", false)
         tree.show("Button_Challenge", false)
         tree.setText("Version", sysT("SYS_VERSION_000"))
@@ -418,6 +465,8 @@ final class StageVC: UIViewController {
         tree.frame = stage.bounds
         stage.addSubview(tree)
         current = tree
+        // DGMenus.cpp:460 UDGDifficulty::Ready -> UI()->SE("Opendialog")
+        AudioEngine.shared.playSE("Opendialog", ui: true)
         let lv = GameData.shared.level(1)
         let hard = GameData.shared.level(1)
         tree.setText("Text_AlcoholMax", "\(lv.alcoholMax)")
@@ -454,18 +503,26 @@ final class StageVC: UIViewController {
         // NewGame is called when the difficulty is confirmed; the door/intro scenes lead into the first match.
         tree.onClick("YesButton") { [weak self] in
             guard let self = self else { return }
+            // DGMenus.cpp:196 StartGame(true): SE DoorBell, CS_Title_NewGame lines, 3.05 s later U->Play(true)
+            AudioEngine.shared.playSE("DoorBell", ui: true)
             native_new_game(self.difficultyChosen)
             self.runPrepared = true
             self.level = max(1, G.level)
             dgLog("Flow: NewGame diff=\(self.difficultyChosen) level=\(G.level) p_level=\(G.p_level) lives=\(G.lives) coins=\(G.coins) xp=\(G.xp)\n")
             self.startIntro()
         }
-        tree.onClick("NoButton") { [weak self] in self?.showTitle() }
+        tree.onClick("NoButton") { [weak self] in
+            AudioEngine.shared.playSE("CancelSelected", ui: true) // DGMenus.cpp:476 UDGDifficulty::OnBack
+            self?.showTitle()
+        }
     }
 
     /// UDGTitle Button_Continue -> StartGame(false) -> UDGUI::Play(false): LoadRun(false); on failure NewGame(Difficulty).
     /// The original door opening + resume point uses the search 3D scene for saves made there; the native run resumes in the match (disclosed stand-in).
     func continueRun() {
+        // DGMenus.cpp:196 StartGame(false) -> StopBGM(3); Play() runs CS_Title_Continue (me001, DGMatchSound)
+        AudioEngine.shared.stopBGM(fade: 3)
+        AudioEngine.shared.playSE("me001", ui: true)
         let ok = load_run(false)
         if !ok {
             native_new_game(dgProgress.difficulty)
@@ -587,10 +644,12 @@ final class StageVC: UIViewController {
     func confirmSkip() {
         guard let node = WBStore.shared.component("WB_Setting_Confirm") else { startMatch(); return }
         runner?.pause()
+        AudioEngine.shared.playSE("Opendialog", ui: true) // WB_Setting_Confirm is UDGConfirm (DGMenus.cpp:208)
         let dlg = WBTreeView(component: node)
         dlg.frame = stage.bounds
         stage.addSubview(dlg)
-        let msg = TextDB.shared.text(table: "UI", key: "SYS_CONTINUE_EVE_SKIP_NORMAL") ?? uiT("SYS_CONTINUE_EVE_SKIP")
+        // DGScript.cpp:429 confirms the skip prompt with UI/SYS_CONTINUE_EVE_SKIP_NORMAL.
+        let msg = TextDB.shared.text(table: "UI", key: "SYS_CONTINUE_EVE_SKIP_NORMAL")
         dlg.setText("MessageText", msg)
         dlg.onClick("YesButton") { [weak self, weak dlg] in
             dlg?.removeFromSuperview()
@@ -663,9 +722,15 @@ final class StageVC: UIViewController {
     func showComicOpen(step: Int? = nil) {
         clearStage()
         guard let host = presentComic(image: "t_event_000_020") else { startMatch(); return }
+        // CS_EVENT_000_00 lines 3,7-13: StopBGM(1); PlayBGM bgm010 (1/1), PlaySE ArtNext, PlayBGM bgm070 (2/1)
+        AudioEngine.shared.stopBGM(fade: 1)
+        AudioEngine.shared.scriptPlayBGM("bgm010", fadeIn: 1, fadeOut: 1)
+        AudioEngine.shared.playSE("ArtNext")
+        AudioEngine.shared.scriptPlayBGM("bgm070", fadeIn: 2, fadeOut: 1)
         animate(0.45, { host.iv.alpha = 1 }, then: {})
         let lines = [storySplit(evT("EVE_000_000")), storySplit(evT("EVE_000_010"))]
-        let dr = DialogueRunner(text: host.text, lines: lines, autoDelay: 2.4, autoAdvance: true)
+        // CS_EVENT_000_00 lines 15-16: Dialogue EVE_000_000 / EVE_000_010 (voices keyed by text key)
+        let dr = DialogueRunner(text: host.text, lines: lines, autoDelay: 2.4, autoAdvance: true, voices: [["EVE_000_000"], ["EVE_000_010"]])
         dr.onFinish = { [weak self, weak host] in
             guard let self = self, let host = host else { return }
             self.fadeOutComic(host) { self.showComicKeys() }
@@ -685,11 +750,16 @@ final class StageVC: UIViewController {
         clearStage()
         guard let host = presentComic(image: "t_event_000_040") else { startMatch(); return }
         animate(0.4, { host.iv.alpha = 1 }, then: {})
+        // CS_EVENT_000_00 line 19: T_EVENT_000_040 shown -> PlaySE CloseBarDoor
+        AudioEngine.shared.playSE("CloseBarDoor")
         let dr = DialogueRunner(text: host.text, lines: [], autoAdvance: false)
         wireComic(host, runner: dr)
         if step == 1 {
             host.iv.image = Res.shared.image(asset: "t_event_000_050")
             host.iv.alpha = 1
+            // CS_EVENT_000_00 lines 24-25: T_EVENT_000_050 -> ArtNext + JustLocked
+            AudioEngine.shared.playSE("ArtNext")
+            AudioEngine.shared.playSE("JustLocked")
             after(1.0) { [weak self, weak host] in
                 guard let self = self, let host = host else { return }
                 self.fadeOutComic(host) { self.showWalkOpening() }
@@ -702,6 +772,9 @@ final class StageVC: UIViewController {
             UIView.transition(with: host.iv, duration: 0.4, options: .transitionCrossDissolve, animations: {
                 host.iv.image = Res.shared.image(asset: "t_event_000_050")
             })
+            // CS_EVENT_000_00 lines 23-25: T_EVENT_000_050 -> PlaySE ArtNext, PlaySE JustLocked
+            AudioEngine.shared.playSE("ArtNext")
+            AudioEngine.shared.playSE("JustLocked")
             self.after(2.4) { [weak self, weak host] in
                 guard let self = self, let host = host else { return }
                 self.fadeOutComic(host) { self.showWalkOpening() }
@@ -776,6 +849,9 @@ final class StageVC: UIViewController {
             g.frame = stage.bounds
             g.isUserInteractionEnabled = false
             g.setText("TextBlock_55", uiT("SYS_05BTN_MOV_000"))
+            // DGSearch.cpp:434 ShowInputGuide: Gl->Action = 4; Gl->Refresh() -> Glyph(4) = "WASD"
+            // (the widget asset ships with Action = 3, which only matches by coincidence in this port).
+            g.setProp("KeyGlyph", "Action", 4)
             g.show("Overlay_31", false)
             stage.addSubview(g)
             guide = g
@@ -787,7 +863,7 @@ final class StageVC: UIViewController {
         hud.isUserInteractionEnabled = false
         stage.addSubview(hud)
 
-        // touch controls overlay (virtual stick left half, drag-look right half)
+        // touch controls overlay (DGTouch: left 42% virtual stick, right drag look, top-right menu, short tap)
         stage.addSubview(walk)
         walkVC = walk
         walk.start()
@@ -812,6 +888,16 @@ final class StageVC: UIViewController {
             self.stage.addSubview(black)
             self.animate(0.5, { black.alpha = 1 }, then: { [weak self] in self?.showBarScene() })
         }
+        // G14: FDGTouch Up tap -> ADGWalker::Key LeftMouseButton -> Examine(At); Menu job -> HandleKey(Tab).
+        // The walk scene has no examine object and no WB_GameMenu overlay in this port yet: log + disclose.
+        walk.onTap = { [weak self] p in
+            guard let self = self, self.walkVC === walk else { return }
+            dgLog("Walk: tap at=(\(Int(p.x)),\(Int(p.y))) (Examine hook; no examine spot in walk scene)\n")
+        }
+        walk.onMenuTap = { [weak self] p in
+            guard let self = self, self.walkVC === walk else { return }
+            dgLog("Walk: menu corner tap at=(\(Int(p.x)),\(Int(p.y))) (Tab/WB_GameMenu not part of walk scene)\n")
+        }
 
         // CS line 34: FadeIn 0.3, Wait 0.5, SpawnActor BP_Event000_FamWave, Dialogue EVE_000_020 (Auto), Wait 1.0, Dialogue "" (Auto),
         // EnablePlayerControl, ShowInputGuide("Move", HideOnMove)
@@ -827,6 +913,8 @@ final class StageVC: UIViewController {
             // CS line 34: after FadeIn 0.3 + Wait 0.5 -> SpawnActor BP_Event000_FamWave (2 s flipbook)
             bar?.spawnWave()
             text.storyLines = storySplit(evT("EVE_000_020"))
+            // CS_EVENT_000_00 line 37: Dialogue EVE_000_020 (Auto) -> Voice_EVE_000_020
+            AudioEngine.shared.playVoice("EVE_000_020")
             text.startTyping(cps: 14) {
                 self.after(1.0) { [weak self, weak walk] in
                     guard let self = self, let walk = walk, self.walkVC === walk else { return }
@@ -875,7 +963,7 @@ final class StageVC: UIViewController {
         stage.addSubview(text)
         let catcher = TouchCatcher(frame: stage.bounds)
         stage.addSubview(catcher)
-        let dr = DialogueRunner(text: text, lines: [storySplit(evT("EVE_000_020"))], cps: 14, autoDelay: 2.2, autoAdvance: true)
+        let dr = DialogueRunner(text: text, lines: [storySplit(evT("EVE_000_020"))], cps: 14, autoDelay: 2.2, autoAdvance: true, voices: [["EVE_000_020"]])
         dr.onFinish = { [weak self] in self?.fadeToBar() }
         runner = dr
         after(0.8) { dr.start() }
@@ -988,6 +1076,9 @@ final class StageVC: UIViewController {
         let bar = makeBarView()
         barView = bar
         if let bar = bar {
+            // CS_EVENT_000_01 lines 8-15: MainGame light/fog on -> PlaySE LightOn, PlaySE SitDown
+            AudioEngine.shared.playSE("LightOn")
+            AudioEngine.shared.playSE("SitDown")
             // CS_EVENT_000_01: SetCameraOffset(X=100, Y=-55, Z=25) then DOF(Fstop 0.45), FadeIn 0.5
             if ProcessInfo.processInfo.environment["DG_BAROFF"] == nil {
                 bar.setCamera(off: SIMD3<Float>(100, -55, 25), duration: 0)
@@ -1003,7 +1094,8 @@ final class StageVC: UIViewController {
         let catcher = TouchCatcher(frame: stage.bounds)
         stage.addSubview(catcher)
         let lines = [storySplit(evT("EVE_000_030")), storySplit(evT("EVE_000_040"))]
-        let dr = DialogueRunner(text: text, lines: lines, cps: 22, autoDelay: 2.3, autoAdvance: true)
+        // CS_EVENT_000_01 lines 17,19: Dialogue EVE_000_030 / EVE_000_040
+        let dr = DialogueRunner(text: text, lines: lines, cps: 22, autoDelay: 2.3, autoAdvance: true, voices: [["EVE_000_030"], ["EVE_000_040"]])
         dr.onFinish = { [weak self, weak bar] in
             guard let self = self, let bar = bar else { return }
             self.enterSelectStage(bar, catcher: catcher, text: text, step: step)
@@ -1033,6 +1125,8 @@ final class StageVC: UIViewController {
         bar.setVignette(1.25, duration: 0.5)
         bar.setCamera(off: .zero, duration: 0)
         bar.setCamera(off: SIMD3<Float>(20, 0, -20), duration: 0.5)
+        // PickGlass (DGMatch.cpp:366): bWallLoop = bView && !bCancel; WallT = 0 -> backlight panels pulse 1->.3->1
+        bar.setWallGlowLoop(true)
         bar.spawnGlass(at: SIMD3<Float>(0, -142, 120.5))
         playFamScript("Bacchus.Anim.Fam.MainGame.Cheers.1frame", bar: bar)
         // Hud0->Show("SelectGlassGuide", true, HitTestInvisible) + Play("In")
@@ -1067,7 +1161,10 @@ final class StageVC: UIViewController {
     private func pickGlass(_ bar: BarStageView, catcher: TouchCatcher, text: StoryText, step: Int?) {
         guard !selectPicked else { return }
         selectPicked = true
+        // DGMatch.cpp:368: bWallLoop = false after PickGlass resolves -> backlight returns to steady K = 1
+        bar.setWallGlowLoop(false)
         dgLog("Flow: glass picked (SE SelectGlass)\n")
+        AudioEngine.shared.playSE("SelectGlass") // CS_EVENT_000_01 PickGlass line 28
         selectGuide?.play("Out") // PickGlass: Gd->Play("Out")
         bar.setVignette(0, duration: 0.5) // 29 ResetVignette .5
         after(0.16) { [weak self] in // 28 HideSelectGlassGuide (Out) finishes
@@ -1106,7 +1203,8 @@ final class StageVC: UIViewController {
         after(0.3) { [weak self, weak bar] in
             guard let self = self, let bar = bar else { return }
             bar.setCamera(off: .zero, duration: 0.2)
-            let dr = DialogueRunner(text: text, lines: [storySplit(evT("EVE_000_050"))], cps: 16, autoDelay: 1.6, autoAdvance: true)
+            // CS_EVENT_000_01 line 35: Dialogue EVE_000_050
+            let dr = DialogueRunner(text: text, lines: [storySplit(evT("EVE_000_050"))], cps: 16, autoDelay: 1.6, autoAdvance: true, voices: [["EVE_000_050"]])
             self.runner = dr
             catcher.onTap = { [weak self] _ in self?.runner?.tap() }
             dr.onFinish = { [weak self, weak bar] in
@@ -1136,6 +1234,9 @@ final class StageVC: UIViewController {
         after(1.8) { [weak self, weak bar] in
             guard let self = self, let bar = bar else { return }
             self.playFamScript("DA_FamAnim_Drink_Weak_A_00_NoVoice", bar: bar)
+            // CS_EVENT_000_01 lines 46,51: PlaySE Drinking; SetBGMVolume 0.0 over 2.0 s
+            AudioEngine.shared.playSE("Drinking")
+            AudioEngine.shared.musicLevel(0, duration: 2)
             self.after(0.1) { [weak self] in self?.playPlayerAnim("Player_Drink", maxFrame: 35) }
             self.after(2.2) { [weak self] in
                 guard let self = self else { return }
@@ -1163,6 +1264,7 @@ final class StageVC: UIViewController {
     func showComicHome(step: Int? = nil) {
         clearStage()
         guard let host = presentComic(image: "t_event_000_080") else { startMatch(); return }
+        AudioEngine.shared.playSE("PutGlass") // CS_EVENT_000_01 line 56: T_EVENT_000_080
         animate(0.45, { host.iv.alpha = 1 }, then: {})
         let dr = DialogueRunner(text: host.text, lines: [], autoAdvance: false)
         wireComic(host, runner: dr)
@@ -1209,8 +1311,18 @@ final class StageVC: UIViewController {
                 host.iv.alpha = 1
             }
         }
-        let lines = ["EVE_000_060", "EVE_000_070", "EVE_000_080", "EVE_000_090", "EVE_000_100"].map { storySplit(evT($0)) }
-        let dr = DialogueRunner(text: host.text, lines: lines, cps: 24, autoDelay: 2.4, autoAdvance: true)
+        // CS_EVENT_000_01 lines 65-71: Dialogue EVE_000_060..080, PlayBGM bgm150_2, EVE_000_090..100
+        let keys = ["EVE_000_060", "EVE_000_070", "EVE_000_080", "EVE_000_090", "EVE_000_100"]
+        let lines = keys.map { storySplit(evT($0)) }
+        let dr = DialogueRunner(text: host.text, lines: lines, cps: 24, autoDelay: 2.4, autoAdvance: true, voices: keys.map { [$0] })
+        dr.onLineShown = { idx in
+            // CS_EVENT_000_01 lines 68-69: after EVE_000_080, PlayBGM bgm150_2 (0/1) + SetBGMVolume 1.1
+            if idx == 3 {
+                AudioEngine.shared.scriptPlayBGM("bgm150_2", fadeIn: 0, fadeOut: 1)
+                AudioEngine.shared.musicLevel(1, duration: 1)
+            }
+        }
+        AudioEngine.shared.playSE("ArtNext") // CS_EVENT_000_01 line 63: PlayMovie EV010_090 transition
         dr.onFinish = { [weak self, weak host] in
             guard let self = self, let host = host else { return }
             self.fadeOutComic(host) { self.showComicTempt() }
@@ -1232,8 +1344,10 @@ final class StageVC: UIViewController {
         clearStage()
         stage.backgroundColor = .black
         guard let host = presentComic(image: "t_event_000_100") else { startMatch(); return }
+        AudioEngine.shared.playSE("ArtNext") // CS_EVENT_000_01 line 74: T_EVENT_000_100
         animate(0.45, { host.iv.alpha = 1 }, then: {})
-        let dr = DialogueRunner(text: host.text, lines: [storySplit(evT("EVE_000_110"))], cps: 24, autoDelay: 0, autoAdvance: false)
+        // CS_EVENT_000_01 line 76: Dialogue EVE_000_110
+        let dr = DialogueRunner(text: host.text, lines: [storySplit(evT("EVE_000_110"))], cps: 24, autoDelay: 0, autoAdvance: false, voices: [["EVE_000_110"]])
         wireComic(host, runner: dr)
         dr.start()
         if showChoice {
@@ -1262,6 +1376,8 @@ final class StageVC: UIViewController {
             let tok = screenToken
             let poll = Timer(timeInterval: 0.15, repeats: true) { [weak self] t in
                 guard let self = self, self.screenToken == tok else { t.invalidate(); return }
+                // G14: don't present the next screen while the app is inactive/background/interrupted.
+                if PlatformLifecycle.shared.suspended { return }
                 if host.text.isDone { t.invalidate(); presentChoice() }
             }
             RunLoop.main.add(poll, forMode: .common)
@@ -1289,6 +1405,7 @@ final class StageVC: UIViewController {
         iv.clipsToBounds = true
         iv.alpha = 1
         stage.addSubview(iv)
+        AudioEngine.shared.playSE("ArtNext") // CS_EVENT_000_01 line 81: T_EVENT_000120
         guard let tree = makeComicTree() else { startMatch(); return }
         stage.addSubview(tree)
         current = tree
@@ -1299,16 +1416,21 @@ final class StageVC: UIViewController {
         stage.addSubview(text)
         let catcher = TouchCatcher(frame: stage.bounds)
         stage.addSubview(catcher)
+        // CS_EVENT_000_01 lines 85-90: Dialogue EVE_000_130 (refuse) / EVE_000_120 (accept), EVE_000_140, EVE_000_150
         let keys = refuse ? ["EVE_000_130", "EVE_000_140", "EVE_000_150"] : ["EVE_000_120", "EVE_000_140", "EVE_000_150"]
         let lines = keys.map { storySplit(evT($0)) }
-        let dr = DialogueRunner(text: text, lines: lines, cps: 24, autoDelay: 2.5, autoAdvance: true)
+        let dr = DialogueRunner(text: text, lines: lines, cps: 24, autoDelay: 2.5, autoAdvance: true, voices: keys.map { [$0] })
         dr.onFinish = { [weak self] in
             guard let self = self else { return }
             let black = UIView(frame: self.stage.bounds)
             black.backgroundColor = .black
             black.alpha = 0
             self.stage.addSubview(black)
-            self.animate(0.6, { black.alpha = 1 }, then: { self.startMatch() })
+            self.animate(0.6, { black.alpha = 1 }, then: {
+                // CS_EVENT_000_01 lines 98-99: StopBGM(1) then StartMainGame -> match Music()
+                AudioEngine.shared.eventBGMEnd(fadeOut: 1)
+                self.startMatch()
+            })
         }
         runner = dr
         let host = ComicHost(tree: tree, iv: iv, text: text, catcher: catcher)
@@ -1356,6 +1478,31 @@ final class StageVC: UIViewController {
 extension DialogueRunner {
     func autoAdvanceOff() {
         autoAdvance = false
+    }
+}
+
+// MARK: - Platform lifecycle (G14 PlatformLifecycle)
+
+extension StageVC: DGPlatformSuspendable {
+    /// App inactive / background / audio interruption: drop remote touch captures and freeze the
+    /// current dialogue auto-advance (snapshot whether it was already paused by a dialog).
+    func dgPlatformSuspend() {
+        remoteTouches.removeAll()
+        DGTouchPointer.shared.clear()
+        if let r = runner, !r.paused, !r.finished, !r.cancelled {
+            dgRunnerWasRunning = true
+            r.pause()
+        }
+    }
+    func dgPlatformResume() {
+        if dgRunnerWasRunning {
+            dgRunnerWasRunning = false
+            runner?.resume()
+        }
+        let deferred = dgDeferred
+        dgDeferred.removeAll()
+        if !deferred.isEmpty { dgLog("Flow: resume flushed deferred actions=\(deferred.count)\n") }
+        for fn in deferred { fn() }
     }
 }
 

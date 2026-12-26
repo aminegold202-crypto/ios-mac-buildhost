@@ -9,7 +9,8 @@ import UIKit
 //   Volume rows: Row_LookSensitivity, Row_SearchFieldOfView, Row_SearchMoveSpeed,
 //                Row_VolumeMaster, Row_VolumeBGM, Row_VolumeSE, Row_VolumeVoice
 //   Footer: DefaultButton, DecideButton (enabled only when dirty), BackButton (confirm when dirty)
-// Sound effects for row editing are deferred until the audio subsystem lands.
+// Sound effects (G01): button click/focus come from WBView (ClickButton/FocusButton defaults);
+// option lists, confirm dialogs, volume steps and closing play their DGMenus.cpp cues here.
 
 final class SettingsController {
     weak var stageVC: StageVC?
@@ -101,12 +102,16 @@ final class SettingsController {
     private func bindVolumeRows() {
         for (name, item) in SettingsController.volumeRows {
             guard let row = tree.find(name) else { continue }
-            tree.button(in: row, named: "NavButton")?.onPress = { }
-            tree.button(in: row, named: "LeftArrowButton")?.onPress = { [weak self] in
-                self?.stepVolume(item, -1)
+            if let btn = tree.button(in: row, named: "NavButton") {
+                // DGMenus.cpp:257 UDGVolumeRow: NavButton SoundClick = FocusButton, empty OnPress
+                btn.soundClick = "FocusButton"
+                btn.onPress = { }
             }
-            tree.button(in: row, named: "RightArrowButton")?.onPress = { [weak self] in
-                self?.stepVolume(item, 1)
+            for (name, dir) in [("LeftArrowButton", -1), ("RightArrowButton", 1)] {
+                guard let btn = tree.button(in: row, named: name) else { continue }
+                // DGMenus.cpp:259 arrows SoundClick = MoveSlider; Set() also plays MoveSlider when it changes
+                btn.soundClick = "MoveSlider"
+                btn.onPress = { [weak self] in self?.stepVolume(item, dir) }
             }
             if let slider = tree.find(row, "Slider") {
                 sliderItems[ObjectIdentifier(slider)] = item
@@ -134,7 +139,11 @@ final class SettingsController {
     private func bindTabsAndFooter() {
         for (i, name) in SettingsController.tabNames.enumerated() {
             guard let root = tree.find(name) else { continue }
-            tree.button(in: root, named: "SectionButton")?.onPress = { [weak self] in self?.setTab(i) }
+            if let tb = tree.button(in: root, named: "SectionButton") {
+                // WB_Setting_TabButton PressedSlateSound / DGMenus.cpp:324 SwitchTab
+                tb.soundClick = "SwitchTab"
+                tb.onPress = { [weak self] in self?.setTab(i) }
+            }
         }
         tree.onClick("DefaultButton") { [weak self] in self?.resetDefaults() }
         tree.onClick("DecideButton") { [weak self] in self?.decide() }
@@ -287,7 +296,10 @@ final class SettingsController {
         slot["LayoutData"] = ld
         listRoot.node.slot = slot
         list.relayout()
-        list.onBackgroundTap = { [weak self] in self?.closeOptionList() }
+        list.onBackgroundTap = { [weak self] in
+            AudioEngine.shared.playSE("CancelSelected", ui: true) // UDGOptionList::OnBack (DGMenus.cpp:354)
+            self?.closeOptionList()
+        }
         stage.addSubview(list)
         optionListTree = list
     }
@@ -317,6 +329,7 @@ final class SettingsController {
         let n = min(max(raw, r.min), r.max)
         if n != pending[s.rawValue] {
             pending[s.rawValue] = n
+            AudioEngine.shared.playSE("MoveSlider", ui: true) // DGMenus.cpp:249,267
             changed()
         } else {
             refreshRow(s)
@@ -351,6 +364,8 @@ final class SettingsController {
     private func applyPending() {
         Settings.shared.apply(values: pending, language: pendingLang)
         Settings.shared.save()
+        // UDGUI::ApplySettings / ApplyVolumes: live volume rows take effect on Decide/Confirm Yes
+        AudioEngine.shared.reloadVolumes()
         pending = Settings.shared.values
         pendingLang = Settings.shared.effectiveLanguage
         stageVC?.refreshAllTexts()
@@ -364,7 +379,11 @@ final class SettingsController {
     }
 
     func back() {
-        if optionListTree != nil { closeOptionList(); return }
+        if optionListTree != nil {
+            AudioEngine.shared.playSE("CancelSelected", ui: true) // DGMenus.cpp:354 UDGOptionList::OnBack
+            closeOptionList()
+            return
+        }
         if dirty {
             showConfirm()
         } else {
@@ -390,6 +409,7 @@ final class SettingsController {
             self.closeConfirm()
             self.close()
         }
+        AudioEngine.shared.playSE("Opendialog", ui: true) // DGMenus.cpp:208 UDGConfirm::Ready
         stage.addSubview(dlg)
         confirmTree = dlg
     }
@@ -400,6 +420,8 @@ final class SettingsController {
     }
 
     func close() {
+        // DGMenus.cpp:316 UDGSettingMenu::OnBack Shut(): CancelSelected on every close (clean / confirm Yes / No)
+        AudioEngine.shared.playSE("CancelSelected", ui: true)
         closeOptionList()
         closeConfirm()
         tree.removeFromSuperview()
