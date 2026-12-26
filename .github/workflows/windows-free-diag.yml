@@ -1,0 +1,26 @@
+name: windows-free-diag
+run-name: "windows-free-diag mcp/instr/prompt isolation"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Install OpenCode CLI and REA
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/setup-opencode.ps1
+      - name: Run free-limit isolation tests
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/windows-rdp/diag-free-limit.ps1
