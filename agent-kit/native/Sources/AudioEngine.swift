@@ -92,6 +92,7 @@ final class AudioEngine: NSObject {
 
     private var missingLogged = Set<String>()
     private var loadFailedLogged = Set<String>()
+    private var activationFailLogged = false
 
     private static let assetExtensions = ["wav", "m4a", "caf", "aiff", "aif", "mp3"]
 
@@ -102,11 +103,21 @@ final class AudioEngine: NSObject {
         configureSession()
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(onInterruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
-        nc.addObserver(self, selector: #selector(onWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
-        nc.addObserver(self, selector: #selector(onDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(onWillResignActive(_:)), name: UIApplication.willResignActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(onDidBecomeActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     private func configureSession() {
+        // G14's PlatformLifecycle configures and activates the same .playback session from
+        // AppDelegate (main.swift:14). If it has already configured the session, only make sure it
+        // is active (through G14 so its audioActive flag stays truthful). If the engine is first
+        // touched before PlatformLifecycle.start() (e.g. a debug-title launch whose view loads
+        // during window setup), configure the session here; PlatformLifecycle.start() later
+        // re-applies the identical category/mode/options and takes over tracking.
+        if PlatformLifecycle.shared.audioConfigured {
+            ensureSessionActive()
+            return
+        }
         let s = AVAudioSession.sharedInstance()
         do {
             // A game mixes nothing else: playback category keeps audio going with the ringer switch
@@ -115,6 +126,39 @@ final class AudioEngine: NSObject {
             try s.setActive(true)
         } catch {
             dgLog("Audio: session setup failed \(error.localizedDescription)\n")
+        }
+    }
+
+    /// Reactivates the shared session unless G14 already reports it active. Once G14 has configured
+    /// the session (PlatformLifecycle.start()), activation goes through it so its `audioActive`
+    /// flag stays truthful (otherwise its didEnterBackground deactivation would be skipped).
+    @discardableResult
+    private func ensureSessionActive() -> Bool {
+        if PlatformLifecycle.shared.audioActive { return true }
+        if PlatformLifecycle.shared.audioConfigured {
+            PlatformLifecycle.shared.activateAudioSession()
+            return PlatformLifecycle.shared.audioActive
+        }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            activationFailLogged = false
+            return true
+        } catch {
+            if !activationFailLogged {
+                activationFailLogged = true
+                dgLog("Audio: session activate failed \(error.localizedDescription)\n")
+            }
+            return false
+        }
+    }
+
+    /// An interruption that ended without AVAudioSessionInterruptionOptionKey.shouldResume keeps
+    /// the engine's players paused on the inactive session (iOS asked the app not to auto-resume).
+    /// The next playback request — or a foreground-active transition — reactivates it instead.
+    private func resumeAfterInterruptionIfNeeded() {
+        if sessionInterrupted && !backgroundPaused && ensureSessionActive() {
+            sessionInterrupted = false
+            updateSuspension()
         }
     }
 
@@ -296,13 +340,17 @@ final class AudioEngine: NSObject {
         updateSuspension()
     }
 
-    @objc private func onWillResignActive() {
+    @objc private func onWillResignActive(_ note: Notification) {
         backgroundPaused = true
         updateSuspension()
     }
 
-    @objc private func onDidBecomeActive() {
+    @objc private func onDidBecomeActive(_ note: Notification) {
         backgroundPaused = false
+        // G14 deactivates the session on didEnterBackground; make sure it is active again before
+        // players are resumed, regardless of which observer runs first. If activation fails while
+        // an interruption is still in force, keep the slots paused until a retry succeeds.
+        if ensureSessionActive() { sessionInterrupted = false }
         updateSuspension()
     }
 
@@ -315,9 +363,21 @@ final class AudioEngine: NSObject {
             sessionInterrupted = true
             updateSuspension()
         case .ended:
-            sessionInterrupted = false
-            try? AVAudioSession.sharedInstance().setActive(true)
-            updateSuspension()
+            let optRaw = (info[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optRaw).contains(.shouldResume)
+            if shouldResume || PlatformLifecycle.shared.audioActive {
+                if PlatformLifecycle.shared.audioActive || ensureSessionActive() {
+                    sessionInterrupted = false
+                    updateSuspension()
+                } else {
+                    dgLog("Audio: interruption ended but session could not be activated; audio held\n")
+                }
+            } else {
+                // No shouldResume: do not reactivate behind the system's back and do not call
+                // play() on an inactive session. Stay paused until the app is active again or a
+                // later playback request arrives (resumeAfterInterruptionIfNeeded).
+                dgLog("Audio: interruption ended without shouldResume; audio held\n")
+            }
         @unknown default:
             break
         }
@@ -404,6 +464,7 @@ final class AudioEngine: NSObject {
 
     /// UDGUI::BaseBGM.
     func baseBGM(_ name: String, fadeIn: Float = 1, fadeOut: Float = 1, keep: Bool = false) {
+        resumeAfterInterruptionIfNeeded()
         var t = Tune()
         t.name = name; t.fadeIn = fadeIn; t.fadeOut = fadeOut; t.keep = keep; t.loop = true
         baseTune = t
@@ -413,6 +474,7 @@ final class AudioEngine: NSObject {
 
     /// UDGUI::EventBGM.
     func eventBGM(_ name: String, fadeIn: Float = 1, fadeOut: Float = 1, loop: Bool = true, owner: UInt = 0) {
+        resumeAfterInterruptionIfNeeded()
         var t = Tune()
         t.name = name; t.fadeIn = fadeIn; t.fadeOut = fadeOut; t.keep = false; t.loop = loop
         eventTune = t
@@ -489,7 +551,9 @@ final class AudioEngine: NSObject {
     /// A cue found under Voice/ uses the Voice volume category (DGScript.cpp:285-288).
     func playSE(_ rawName: String, volume: Float = 1, loop: Bool = false, fadeIn: Float = 0, named: String? = nil, ui: Bool = false) {
         ensureVolumes()
-        if backgroundPaused || sessionInterrupted { return }
+        if backgroundPaused { return }
+        resumeAfterInterruptionIfNeeded()
+        if sessionInterrupted { return }
         let n = AudioEngine.normalizeCueName(rawName)
         if n.isEmpty { return }
         var found: (prefix: String, category: Category, url: URL)? = nil
@@ -516,7 +580,9 @@ final class AudioEngine: NSObject {
     /// DGDirector::Speak / Remark: /Game/Bacchus/Audio/Voice/<name> at Vol(Voice).
     func playVoice(_ rawName: String, volume: Float = 1, loop: Bool = false, stopPrevious: Bool = true) {
         ensureVolumes()
-        if backgroundPaused || sessionInterrupted { return }
+        if backgroundPaused { return }
+        resumeAfterInterruptionIfNeeded()
+        if sessionInterrupted { return }
         let n = AudioEngine.normalizeCueName(rawName)
         if n.isEmpty { return }
         if stopPrevious { stopVoice() }
