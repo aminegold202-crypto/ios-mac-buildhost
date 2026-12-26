@@ -47,6 +47,9 @@ AGENTS = {
     8: dict(dir="a15", prompt="agent8.md", task="U15_version_text_verify.md",
             report="U15_VERSION_TEXT_VERIFY.md", unit="U15",
             title="iPhone port A15 (Agent 8 - U15 version text verify)"),
+    9: dict(dir="a21", prompt="agent9.md", task="G09_verification_delivery.md",
+            report="G09_VERIFICATION_DELIVERY.md", unit="G09", full=True,
+            title="iPhone port A21 (Agent 9 - G09 overall-fidelity Mac verification)"),
 }
 
 UNIT_TO_AGENT = {"13": 1, "14": 2, "15": 8, "16": 3, "17": 4, "18": 5, "19": 6, "20": 7}
@@ -62,21 +65,21 @@ def log(msg):
 
 
 def resolve_agent(message, agent_input):
-    """Return agent number 1..8 from the dispatch inputs, or None."""
+    """Return agent number 1..9 from the dispatch inputs, or None."""
     ai = (agent_input or "").strip()
     if ai:
-        m = re.search(r"([1-8])", ai)
+        m = re.search(r"([1-9])", ai)
         if m:
             return int(m.group(1))
     msg = (message or "").strip()
-    for pat in (r"agent\s*#?\s*([1-8])\b",
+    for pat in (r"agent\s*#?\s*([1-9])\b",
                 r"\bU(13|14|15|16|17|18|19|20)\b",
                 r"\bunit\s*(13|14|15|16|17|18|19|20)\b"):
         m = re.search(pat, msg, re.I)
         if m:
             v = m.group(1)
             return int(v) if len(v) == 1 else UNIT_TO_AGENT[v]
-    m = re.search(r"\b([1-8])\b", msg)
+    m = re.search(r"\b([1-9])\b", msg)
     if m:
         return int(m.group(1))
     return None

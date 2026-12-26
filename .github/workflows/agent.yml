@@ -9,7 +9,7 @@ on:
         default: "you agent 7 do task"
         type: string
       agent:
-        description: "Optional agent number 1-8 (overrides the number in message)"
+        description: "Optional agent number 1-9 (overrides the number in message)"
         required: false
         default: ""
         type: string
