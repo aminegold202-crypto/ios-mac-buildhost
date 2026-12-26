@@ -128,7 +128,8 @@ final class WBStore {
         if !isRoot && node.cls.hasPrefix("WB_"), let def = raw(node.cls), let tj = asDict(def["tree"]) {
             let compRoot = parseNode(tj)
             compRoot.rootName = compRoot.name
-            applyOverrides(compRoot, node.props, defaults: asDict(def["defaults"]) ?? [:])
+            let defDefaults = asDict(def["defaults"]) ?? [:]
+            applyOverrides(compRoot, componentOverrides(node.cls, node.props, defDefaults), defaults: defDefaults)
             compRoot.name = node.name
             compRoot.slot = node.slot
             compRoot.compClass = node.cls
@@ -164,10 +165,33 @@ final class WBStore {
         return WBScreenDef(name: name, root: root, anims: animsDict(d), defaults: asDict(d["defaults"]) ?? [:])
     }
 
+    /// WB_UINavButton_Text applies its class defaults (In Width/Height Override, bUseTextColor +
+    /// TextDefaultColor/TextNavigatedColor) in PreConstruct before instance overrides. Without
+    /// them a button with no instance overrides (WB_Setting DecideButton) kept the raw 488x200
+    /// design SizeBox, never set _navDefaultColor, and fell back to the magenta
+    /// DisabledForeground sentinel while its label failed to render.
+    private func componentOverrides(_ cls: String, _ props: JObj, _ defaults: JObj) -> JObj {
+        guard cls == "WB_UINavButton_Text" else { return props }
+        var merged = defaults
+        // Instances that author TextDefaultColor (WB_Setting DefaultButton, Title buttons) keep
+        // their own text colour path: the component text-colour defaults only fill in for
+        // instances that leave the colour props unspecified (DecideButton, BackButton,
+        // WB_GameMenu buttons).
+        if props["TextDefaultColor"] == nil, props["bUseTextColor"] == nil {
+            for k in ["bUseTextColor", "TextDefaultColor", "TextNavigatedColor"] {
+                if defaults[k] != nil { merged[k] = defaults[k] }
+            }
+        }
+        for (k, v) in props { merged[k] = v }
+        return merged
+    }
+
     func component(_ name: String, overrides: JObj? = nil) -> WBNode? {
         guard let def = raw(name), let tj = asDict(def["tree"]) else { return nil }
         let root = parseNode(tj)
-        if let ov = overrides, !ov.isEmpty { applyOverrides(root, ov, defaults: asDict(def["defaults"]) ?? [:]) }
+        let defDefaults = asDict(def["defaults"]) ?? [:]
+        let eff = componentOverrides(name, overrides ?? [:], defDefaults)
+        if !eff.isEmpty { applyOverrides(root, eff, defaults: defDefaults) }
         root.compClass = name
         root.anims = animsDict(def)
         root.defaults = asDict(def["defaults"]) ?? [:]
