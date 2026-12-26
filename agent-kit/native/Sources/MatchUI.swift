@@ -105,6 +105,7 @@ final class BattleView: UIView {
     private var pickOverlay: TouchCatcher?
     private var pickCancelBtn: WBTreeView?
     private var pickOk: [Int] = []
+    private var pickCanCancel = false
     private var pickCompletion: ((Int) -> Void)?
     private var pickFinished = true
     private var pickHover = -1
@@ -152,7 +153,18 @@ final class BattleView: UIView {
     private var famSuggGen = 0
     private var famRuleDebugDone = false
     private var famFirstSuggestion = true
+    // UDGHelpPage (WB_MainGame_FamTrickHelpDialog) and UDGTutorial (WB_TutorialDialog) modal screens
     private var famHelpScope: WBNodeView?
+    private var famHelpAge: CGFloat = 0
+    private var famHelpOut: CGFloat = -1
+    private var famHelpGone = false
+    private var famHelpPriorFocus: WBNodeView?
+    private var famTutorialScope: WBNodeView?
+    private var famTutorialAge: CGFloat = 0
+    private var famTutorialOut: CGFloat = -1
+    private var famTutorialGone = false
+    private var famTutorialPriorFocus: WBNodeView?
+    private var famOverlayTickInstalled = false
     private var loadingPauseOpen = false
     private var loadingPauseBackScope: WBNodeView?
     private var loadingPauseRestore: (() -> Void)?
@@ -224,6 +236,7 @@ final class BattleView: UIView {
         gameMenuConfirm?.removeFromSuperview(); gameMenuConfirm = nil
         pausedActions.removeAll()
         menuPaused = false
+        famCloseOverlaysNow(restoreFocus: false)
         menuClosing = false
         hud?.tickPaused = false
         hud?.isUserInteractionEnabled = true
@@ -273,6 +286,7 @@ final class BattleView: UIView {
             hc.onPick = { [weak self] i in self?.cardPicked(i) }
             hc.onPickGlass = { [weak self] in self?.cardsCancelled() }
             hc.onBack = { [weak self] in self?.gameMenuOpen() }
+            hc.onFamRuleGuide = { [weak self] idx in self?.famRuleGuidePressed(idx: idx) }
             handCtl = hc
         } else {
             dgLog("Match: WB_MainGame screen missing\n")
@@ -316,6 +330,15 @@ final class BattleView: UIView {
         h.onClick("StatusCheckButton") { [weak self] in self?.statusPressed() }
         h.show("SelectGlassGuide", false)
         h.show("StatusCheckButton", false)
+        if !famOverlayTickInstalled {
+            famOverlayTickInstalled = true
+            h.tickHandlers.append { [weak self] dt in self?.famOverlayTick(dt) }
+        }
+        // UDGHelp::Ready (Kind 5): the two guide buttons on HUD WB_MainGame_CurrentFamRule open the active rule's help page.
+        if let rule = h.find("CurrentFamRule") {
+            h.button(in: rule, named: "WB_Guide_Button")?.onPress = { [weak self] in self?.famRuleGuidePressed(idx: 0) }
+            h.button(in: rule, named: "HelpButton_ActiveFamTrick2")?.onPress = { [weak self] in self?.famRuleGuidePressed(idx: 1) }
+        }
     }
 
     // MARK: match start (UDGDirector::Match head)
@@ -2515,16 +2538,19 @@ final class BattleView: UIView {
         h.setVis(p, "HorizontalBox_TrickCost", 1)
     }
 
-    private func famShowSuggestion(tok: Int) {
+    private func famShowSuggestion(tok: Int, playOpenSe: Bool = true) {
         guard famRuleOpen, phase == .famRule, let h = hud else { return }
-        dgLog("Match: SE OpenInfoPanel\n")
-        let s = h.addComponent("WB_MainGame_SuggestFamRule")
+        if playOpenSe { dgLog("Match: SE OpenInfoPanel\n") }
+        // DGMatch.cpp 493/494: S is Overlay z=12, C (WB_Choise) z=20; when the suggestion is rebuilt after a
+        // refused change C already exists, so keep S below C like the original stack order.
+        let s = h.addComponent("WB_MainGame_SuggestFamRule", below: famChoiceCtl?.scope)
         famSuggestionScope = s
         if let s = s, let p = h.find(s, "Dialogue") {
             let r0 = G.sugg[0], r1 = G.sugg[1]
             applyFamRulePanel(p, rule0: r0, rule1: r1, hideHelp: false)
+            // WB_CommonDialogue's HelpButton_FamTrick is HelpKind 1 (UDGHelp default): UDGUI::Tutorial(HELP_040_TITLE/TEXT).
             if let hb = h.button(in: p, named: "HelpButton_FamTrick") {
-                hb.onPress = { [weak self] in self?.famRuleHelpPressed() }
+                hb.onPress = { [weak self] in self?.famTutorialPressed() }
             }
             if h.animDef("In", scope: p) != nil { h.play("In", scope: p) }
             let heading = p.children.first(where: { $0.node.name == "Text_Heading" })?.text ?? ""
@@ -2585,8 +2611,14 @@ final class BattleView: UIView {
         } else {
             dgLog("Match: SE Error\n")
             after(famRuleDelay(0.5)) { [weak self] in
-                guard let self = self, self.famRuleOpen, self.phase == .famRule else { return }
-                self.famConfigureChoice()
+                guard let self = self, !self.cancelled, self.famRuleOpen, self.phase == .famRule else { return }
+                // DGMatch.cpp 496: Drop(S); continue -> 493-494 rebuilds the suggestion from the unchanged G.sugg
+                // (bNew is false: no new Suggest talk / OpenInfoPanel SE) and reuses C via SetIsEnabled(true) + Set.
+                self.dropFamSuggestion()
+                self.famSuggGen += 1
+                let tok = self.famSuggGen
+                dgLog("Match: FamRule change refused -> suggestion rebuilt rule=\(G.sugg[0]),\(G.sugg[1])\n")
+                self.famShowSuggestion(tok: tok, playOpenSe: false)
             }
         }
     }
@@ -2632,7 +2664,7 @@ final class BattleView: UIView {
         famChoiceCtl?.close()
         famChoiceCtl = nil
         if loadingPauseOpen { loadingPauseClose() }
-        if let hs = famHelpScope, let h = hud { h.removeScope(hs); famHelpScope = nil }
+        famCloseOverlaysNow(restoreFocus: false)
         dgLog("Match: eyes glow end (stand-in)\n")
         dgLog("DG: new rule \(matchRuleName(G.rule[0])) \(matchRuleName(G.rule[1]))\n")
         rules_trace("new_rule")
@@ -2644,26 +2676,191 @@ final class BattleView: UIView {
         }
     }
 
-    private func famRuleHelpPressed() {
-        guard famRuleOpen, let h = hud, famHelpScope == nil else { return }
-        dgLog("Match: SE OpenInfoPanel FamTrickHelp rule=\(G.sugg[0])\n")
-        let s = h.addComponent("WB_MainGame_FamTrickHelpDialog")
+    // MARK: FamRule modal help screens (UDGHelp::Ready Kind 5, UDGHelpPage, UDGTutorial)
+
+    private func famRuleGuidePressed(idx: Int) {
+        guard let h = hud, idx >= 0, idx < 2 else { return }
+        let rule = idx == 0 ? G.rule[0] : G.rule[1]
+        guard rule != 0, famHelpScope == nil, famTutorialScope == nil, h.modalScope == nil else { return }
+        dgLog("Match: SE OpenInfoPanel FamTrickHelp rule=\(rule)\n")
+        guard let s = h.addComponent("WB_MainGame_FamTrickHelpDialog") else { return }
         famHelpScope = s
-        if let s = s {
-            if let f = h.find(s, "SuggestFamRule"), let p = h.find(f, "Dialogue") {
-                applyFamRulePanel(p, rule0: G.sugg[0], rule1: 0, hideHelp: true)
+        famHelpAge = 0
+        famHelpOut = -1
+        famHelpGone = false
+        famHelpPriorFocus = h.focusedButton
+        if let f = h.find(s, "SuggestFamRule"), let p = h.find(f, "Dialogue") {
+            applyFamRulePanel(p, rule0: rule, rule1: 0, hideHelp: true)
+        }
+        let ok = h.button(in: s, named: "OkButton")
+        ok?.onPress = { [weak self] in self?.famOverlayOk() }
+        h.setOpacity(s, 0)
+        h.focus(ok, quiet: true)
+        h.modalScope = s
+    }
+
+    private func famTutorialPressed() {
+        guard let h = hud, famHelpScope == nil, famTutorialScope == nil, h.modalScope == nil else { return }
+        dgLog("Match: SE OpenInfoPanel Tutorial HELP_040\n")
+        guard let s = h.addComponent("WB_TutorialDialog") else { return }
+        famTutorialScope = s
+        famTutorialAge = 0
+        famTutorialOut = -1
+        famTutorialGone = false
+        famTutorialPriorFocus = h.focusedButton
+        h.setLoc(s, "Text_Title", table: "Help", key: "HELP_040_TITLE")
+        h.setLoc(s, "Text_Body", table: "Help", key: "HELP_040_TEXT")
+        if let ok = h.button(in: s, named: "OkButton") {
+            ok.onPress = { [weak self] in self?.famOverlayOk() }
+        }
+        if h.animDef("FadeIn", scope: s) != nil { h.play("FadeIn", scope: s) }
+        h.setOpacity(s, 0)
+        h.modalScope = s
+    }
+
+    /// Help page / tutorial OK button (UDGHelpPage::OnBack, UDGTutorial::OnBack): no answer before .2 s.
+    private func famOverlayOk() {
+        if famHelpScope != nil {
+            famRuleHelpBack()
+        } else if famTutorialScope != nil {
+            famTutorialBack()
+        }
+    }
+
+    private func famRuleHelpBack() {
+        guard famHelpScope != nil, famHelpOut < 0, famHelpAge >= 0.2 else { return }
+        famHelpOut = 0
+    }
+
+    private func famTutorialBack() {
+        guard famTutorialScope != nil, famTutorialOut < 0, famTutorialAge >= 0.2 else { return }
+        famTutorialOut = 0
+    }
+
+    /// UDGHelpPage::Tick1 / UDGTutorial::Tick1 (called from WBTreeView.tick, dt already clamped to .1 like UDGScreen::NativeTick).
+    private func famOverlayTick(_ dt: CGFloat) {
+        guard let h = hud else { return }
+        if let s = famHelpScope, !famHelpGone {
+            if famHelpAge < 0.2 {
+                famHelpAge += dt
+                h.setOpacity(s, min(famHelpAge / 0.2, 1))
             }
-            if let ok = h.button(in: s, named: "OkButton") {
-                ok.onPress = { [weak self] in self?.famRuleHelpClose() }
+            var closed = false
+            if famHelpOut >= 0 {
+                famHelpOut += dt
+                h.setOpacity(s, max(0, 1 - famHelpOut / 0.2))
+                if famHelpOut >= 0.2 && !famHelpGone {
+                    famHelpGone = true
+                    famCloseModal(h, scope: s, prior: famHelpPriorFocus, log: "Match: FamTrickHelp closed\n")
+                    famHelpScope = nil
+                    famHelpPriorFocus = nil
+                    closed = true
+                }
+            }
+            if !closed { famHelpApplyLayout(h, s) }
+        }
+        if let s = famTutorialScope, !famTutorialGone {
+            famTutorialAge += dt
+            if famTutorialOut < 0 {
+                h.setOpacity(s, min(famTutorialAge / 0.2, 1))
+            } else {
+                famTutorialOut += dt
+                h.setOpacity(s, max(0, 1 - famTutorialOut / 0.2))
+                if famTutorialOut >= 0.2 && !famTutorialGone {
+                    famTutorialGone = true
+                    famCloseModal(h, scope: s, prior: famTutorialPriorFocus, log: "Match: Tutorial closed\n")
+                    famTutorialScope = nil
+                    famTutorialPriorFocus = nil
+                }
             }
         }
     }
 
-    private func famRuleHelpClose() {
-        guard let h = hud, let s = famHelpScope else { return }
+    private func famCloseModal(_ h: WBTreeView, scope s: WBNodeView, prior: WBNodeView?, log: String) {
         h.removeScope(s)
+        if h.modalScope === s { h.modalScope = nil }
+        famRestoreFocus(h, prior)
+        dgLog(log)
+    }
+
+    private func famRestoreFocus(_ h: WBTreeView, _ prior: WBNodeView?) {
+        if let p = prior, p.tree === h, p.isScopeDescendant(of: h.rootView) {
+            h.focus(p, quiet: true)
+        } else {
+            h.focus(nil, quiet: true)
+        }
+    }
+
+    /// UDGHelpPage::Tick1 layout: the rule's card and OK stand in the middle of the screen together, 24 apart.
+    private func famHelpApplyLayout(_ h: WBTreeView, _ s: WBNodeView) {
+        guard let f = h.find(s, "SuggestFamRule"), let ok = h.find(s, "OkButton"), let p = h.find(f, "Dialogue") else { return }
+        let stage = matchStageSize()
+        let H = p.measure(stage).height, K = ok.measure(stage).height
+        guard H > 0, K > 0 else { return }
+        let half = H / 2 + 12 + K / 2
+        let pLD = asDict(p.node.slot?["LayoutData"]) ?? [:]
+        let up = num(asDict(pLD["Offsets"])?["Top"], 0) - H * vec2(pLD["Alignment"], .zero).y + half
+        var changed = false
+        if var sl = f.node.slot, var ld = asDict(sl["LayoutData"]) {
+            var off = asDict(ld["Offsets"]) ?? [:]
+            if abs(num(off["Top"], 0) + up) > 0.5 {
+                off["Top"] = Double(-up)
+                off["Bottom"] = Double(up)
+                ld["Offsets"] = off
+                sl["LayoutData"] = ld
+                f.node.slot = sl
+                changed = true
+            }
+        }
+        if var sl = ok.node.slot, var ld = asDict(sl["LayoutData"]) {
+            var off = asDict(ld["Offsets"]) ?? [:]
+            let y = K * vec2(ld["Alignment"], .zero).y + H - half + 24.0
+            if abs(num(off["Top"], 0) - y) > 0.5 {
+                off["Top"] = Double(y)
+                ld["Offsets"] = off
+                sl["LayoutData"] = ld
+                ok.node.slot = sl
+                changed = true
+            }
+        }
+        if changed { h.relayout() }
+    }
+
+    private func famCloseOverlaysNow(restoreFocus: Bool) {
+        var prior: WBNodeView? = nil
+        if let h = hud {
+            // nodeParent links are cleared by removeDynamicFromTree, so remember whether the global focus
+            // sits inside a modal before tearing the scopes down.
+            let modalFocus = [famHelpScope, famTutorialScope].contains { s in
+                guard let s = s, let f = h.focusedButton else { return false }
+                return f.isScopeDescendant(of: s)
+            }
+            if let s = famHelpScope {
+                if restoreFocus { prior = famHelpPriorFocus }
+                h.removeScope(s)
+                if h.modalScope === s { h.modalScope = nil }
+            }
+            if let s = famTutorialScope {
+                if restoreFocus, prior == nil { prior = famTutorialPriorFocus }
+                h.removeScope(s)
+                if h.modalScope === s { h.modalScope = nil }
+            }
+            if restoreFocus {
+                famRestoreFocus(h, prior)
+            } else if modalFocus {
+                h.focus(nil, quiet: true)
+            }
+        }
         famHelpScope = nil
-        dgLog("Match: FamTrickHelp closed\n")
+        famHelpAge = 0
+        famHelpOut = -1
+        famHelpGone = false
+        famHelpPriorFocus = nil
+        famTutorialScope = nil
+        famTutorialAge = 0
+        famTutorialOut = -1
+        famTutorialGone = false
+        famTutorialPriorFocus = nil
     }
 
     // MARK: 1.0.1 LoadingPause (View Hand during bottles / Femme's Deception proposals)
@@ -2741,7 +2938,10 @@ final class BattleView: UIView {
             case "back": self.loadingPauseClose()
             case "change": self.famChoiceCtl?.simulatePress(false)
             case "accept": self.famChoiceCtl?.simulatePress(true)
-            case "help": self.famRuleHelpPressed()
+            case "help": self.famTutorialPressed()
+            case "help0": self.famRuleGuidePressed(idx: 0)
+            case "help1": self.famRuleGuidePressed(idx: 1)
+            case "helpok": self.famOverlayOk()
             default: break
             }
             self.after(gap) { [weak self] in
@@ -2765,6 +2965,7 @@ final class BattleView: UIView {
         pickFinished = false
         pickHover = -1
         pickOk = allowed
+        pickCanCancel = cancel
         pickCompletion = completion
         pickPrevRig = (barv.rigBaseUE, barv.rigPitchUE)
         // guide label (Hud0->Show(SelectGlassGuide, true, HitTestInvisible) + text + In)
@@ -2811,7 +3012,8 @@ final class BattleView: UIView {
     private func pickGlassTap(_ pt: CGPoint) {
         guard !pickFinished, let w = world, let b = bar else { return }
         let hit = w.glassAtPoint(pt, bar: b, size: bounds.size, ok: pickOk)
-        pickGlassFinish(hit)   // tap outside any allowed glass = Back (bCancel)
+        if hit < 0 && !pickCanCancel { return }   // non-cancellable pick: ignore outside taps
+        pickGlassFinish(hit)   // cancellable outside tap = Back (bCancel)
     }
 
     private func pickGlassFinish(_ at: Int) {
@@ -2837,6 +3039,7 @@ final class BattleView: UIView {
         let cb = pickCompletion
         pickCompletion = nil
         pickOk = []
+        pickCanCancel = false
         cb?(at)
     }
 }

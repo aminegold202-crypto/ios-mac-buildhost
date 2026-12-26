@@ -203,6 +203,10 @@ final class MatchFilmController {
                         self?.cancelledBack = true
                         self?.finish(done)
                     }
+                    // The Back overlay occupies the same bottom-right slot as the widget's Skip button
+                    // (DA_MainGameRule TrickCancelButtonOffset -190,-170): hide the real Skip so it is
+                    // not a dead duplicate underneath it. If the Back component is missing, Skip stays.
+                    if let sk = h.find(v, "SkipButton") { sk.isHidden = true }
                 }
             }
         }
@@ -254,14 +258,30 @@ final class MatchCoinFlipController {
 
     init(host: WBTreeView) { self.host = host }
 
+    /// WB_PaperFlipbook is an embedded component: WBStore.expand renames its root from
+    /// `Image_Flipbook` to the instance node name `WB_PaperFlipbook_C_0`.
+    private func flipbookNode(_ v: WBNodeView) -> WBNodeView? {
+        guard let h = host else { return nil }
+        return h.find(v, "WB_PaperFlipbook_C_0") ?? h.find(v, "Image_Flipbook")
+    }
+
     /// Returns true when the coin lands on its front (water); back is Hellspirytus.
     func flip(rank: Int, onDone: @escaping (Bool) -> Void) {
+        // Drop any previous flip/result overlay, timer, and delayed callback before (re)starting.
+        timer?.invalidate(); timer = nil
+        stopGen += 1
+        if let h = host {
+            if let r = resultScope { h.removeScope(r) }
+            if let v = flipScope { h.removeScope(v) }
+        }
+        resultScope = nil
+        flipScope = nil
+        self.onDone = nil
         guard let h = host else { onDone(true); return }
         self.onDone = onDone
         autoStop = ProcessInfo.processInfo.environment["DG_NOAUTO"] == nil
         let sp: [Double] = [60, 40, 24, 12]
         speed = sp[rank & 3]
-        stopGen += 1
         let g = stopGen
         hit = false; elapsed = 0; last = CACurrentMediaTime(); frame = 0
         guard let v = h.addComponent("WB_CoinFlip") else {
@@ -275,7 +295,6 @@ final class MatchCoinFlipController {
             b.onPress = { [weak self] in self?.hit = true }
         }
         tickFrame(g)
-        timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] t in
             guard let self = self, let v = self.flipScope else { t.invalidate(); return }
             let now = CACurrentMediaTime()
@@ -286,7 +305,7 @@ final class MatchCoinFlipController {
             if f != self.frame {
                 self.frame = f
                 let k = min(Self.seq.count - 1, Int((Double(f) + 0.5) / 18.0 * Double(Self.seq.count)))
-                if let h = self.host, let img = h.find(v, "Image_Flipbook") {
+                if let img = self.flipbookNode(v) {
                     var brush = asDict(img.node.props["Brush"]) ?? [:]
                     brush["ResourceObject"] = Self.seq[k]
                     if let im = Res.shared.image(asset: Self.seq[k]) { brush["ImageSize"] = [im.size.width, im.size.height] }
@@ -299,7 +318,7 @@ final class MatchCoinFlipController {
     }
 
     private func tickFrame(_ g: Int) {
-        guard let v = flipScope, let h = host, let img = h.find(v, "Image_Flipbook") else { return }
+        guard let v = flipScope, let img = flipbookNode(v) else { return }
         var brush = asDict(img.node.props["Brush"]) ?? [:]
         brush["ResourceObject"] = Self.seq[0]
         if let im = Res.shared.image(asset: Self.seq[0]) { brush["ImageSize"] = [im.size.width, im.size.height] }

@@ -1028,6 +1028,9 @@ final class WBTreeView: UIView, DGRemoteTouchable {
     private var remoteTouchId: Int? = nil
     var onSliderChange: ((WBNodeView, CGFloat) -> Void)? = nil
     var onBackgroundTap: (() -> Void)? = nil
+    /// UDGHelpPage / WB_TutorialDialog are top-level UDGUI::Stack screens: while one is open it is the only
+    /// screen reachable (UDGScreen::Reachable stops at Top()) and input does not fall through to the HUD/choice below.
+    weak var modalScope: WBNodeView? = nil
     var tickHandlers: [(CGFloat) -> Void] = []
     var onBackSwipe: (() -> Void)? = nil
     /// UDGGameMenu pause: the match HUD tree freezes (age, animations, movies, tick handlers) while a menu is open.
@@ -1336,7 +1339,7 @@ final class WBTreeView: UIView, DGRemoteTouchable {
                 }
             }
         }
-        rec(rootView, false)
+        if let start = modalScope ?? rootView { rec(start, false) }
         return best
     }
     private func sliderHit(at point: CGPoint) -> WBNodeView? {
@@ -1349,7 +1352,7 @@ final class WBTreeView: UIView, DGRemoteTouchable {
                 if v.bounds.contains(local) && best == nil { best = v }
             }
         }
-        rec(rootView)
+        if let start = modalScope ?? rootView { rec(start) }
         return best
     }
     private func sliderFraction(_ v: WBNodeView, _ pt: CGPoint) -> CGFloat {
@@ -1391,7 +1394,7 @@ final class WBTreeView: UIView, DGRemoteTouchable {
             b.setNeedsDisplay()
         } else {
             pressCandidate = nil
-            onBackgroundTap?()
+            if modalScope == nil { onBackgroundTap?() }
         }
     }
     private func moveTouch(at pt: CGPoint) {
@@ -1469,6 +1472,7 @@ final class WBTreeView: UIView, DGRemoteTouchable {
         relayout()
     }
     func purgeScopes(under root: WBNodeView) {
+        if let m = modalScope, m.isScopeDescendant(of: root) { modalScope = nil }
         plays.removeAll { p in
             guard let sc = p.scope else { return false }
             return sc.isScopeDescendant(of: root)

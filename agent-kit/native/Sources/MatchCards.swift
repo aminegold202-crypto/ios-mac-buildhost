@@ -75,6 +75,7 @@ final class MatchHandController {
     private var storedFocusHandler: ((WBNodeView?) -> Void)?
     private var backOverride: (() -> Void)?
     private var rightGen = 0
+    private var opGen = 0
     private var cardCost = 0
     // UDGHand::Discard state
     private var bDiscard = false
@@ -87,6 +88,8 @@ final class MatchHandController {
     var onBack: (() -> Void)?
     var onPickGlass: (() -> Void)?
     var onStatusCheck: (() -> Void)?
+    /// UDGHelp::Ready Kind 5 on the hand's own WB_MainGame_CurrentFamRule guide buttons (0/1).
+    var onFamRuleGuide: ((Int) -> Void)?
     /// View Hand (LoadingPause): cards are only to look at; taps never pick/consume.
     var readOnly = false
     var log: ((String) -> Void)?
@@ -147,6 +150,11 @@ final class MatchHandController {
                     if let cb = self?.onStatusCheck { cb() } else { self?.log?("Match: status button pressed\n") }
                 }
             }
+            // UDGHelp::Ready (Kind 5): the rule badge's guide buttons open the active rule's help page.
+            if let rule = h.find(s, "CurrentFamRule") {
+                h.button(in: rule, named: "WB_Guide_Button")?.onPress = { [weak self] in self?.onFamRuleGuide?(0) }
+                h.button(in: rule, named: "HelpButton_ActiveFamTrick2")?.onPress = { [weak self] in self?.onFamRuleGuide?(1) }
+            }
         }
         guard let s = scope else { return false }
         rightGen += 1
@@ -168,6 +176,7 @@ final class MatchHandController {
     /// UDGHand::SetCards
     @discardableResult
     func setCards(_ list: [MatchCardVM], cost: Int = 0, autoFocus: Bool = false) -> Bool {
+        opGen += 1
         guard let h = host, let s = scope, let switcher = h.find(s, "WidgetSwitcher") else { return false }
         cards = list
         cardCost = cost
@@ -223,6 +232,7 @@ final class MatchHandController {
     }
 
     func close() {
+        opGen += 1
         rightGen += 1
         guard let h = host else { scope = nil; cardViews = []; manyViews = []; navMap.removeAll(); return }
         if let s = scope {
@@ -267,6 +277,7 @@ final class MatchHandController {
 
     /// Enter discard mode: tick exactly `need` cards (indices not in `kept`), then confirm on the right hand.
     func beginDiscard(need: Int, kept: [Int], done: @escaping ([Int]) -> Void) {
+        opGen += 1
         guard let h = host, let s = scope, need > 0 else { done([]); return }
         bDiscard = true
         discardMust = need
@@ -492,8 +503,10 @@ final class MatchHandController {
             return
         }
         log?("Match: card pick idx=\(i) type=\(vm.type) rank=\(vm.rank) num=\(vm.num)\n")
+        let g = opGen
         playUseAnimation(i) { [weak self] in
-            self?.onPick?(i)
+            guard let self = self, self.scope != nil, self.opGen == g, !self.readOnly else { return }
+            self.onPick?(i)
         }
     }
 

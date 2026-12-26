@@ -200,6 +200,9 @@ final class MatchWorldView: UIView {
 
     static let spot: [SIMD3<Float>] = [SIMD3(-26.6, -142, 120.5), SIMD3(0, -142, 120.5), SIMD3(26.6, -142, 120.5)]
 
+    /// Settings Special Effects: OFF suppresses decorative match-world VFX (effect layers, auras, glow rings, additive pass).
+    private var fxOn: Bool { Settings.shared.specialEffect }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
@@ -304,7 +307,7 @@ final class MatchWorldView: UIView {
             cg.setAlpha(CGFloat(baseAlpha))
             cg.interpolationQuality = .high
             cg.draw(drawImg, in: CGRect(x: 0, y: 0, width: iw, height: ih))
-            if bright > 1.0001 {
+            if bright > 1.0001 && fxOn {
                 let extra = CGFloat(min(1, bright - 1)) * CGFloat(baseAlpha) * 0.75
                 cg.setAlpha(extra)
                 cg.setBlendMode(.plusLighter)
@@ -359,7 +362,7 @@ final class MatchWorldView: UIView {
             s.picture(MatchWorldView.bottlePic(d), 60)
             sprites.append(s); bottle[i] = s; bottleId[i] = d
             swayT[i] = Float.random(in: 0..<2); swayV[i] = Float.random(in: 0.3..<0.8); hopT[i] = 9
-            if isSp {
+            if isSp && fxOn {
                 let au = DGSprite(at: SIMD3<Float>(Float(i * 15 - 15), -137, 323), sort: 19)
                 au.picture("T_BOTTLE_AURA", 60)
                 sprites.append(au); bottleAura[i] = au
@@ -468,7 +471,7 @@ final class MatchWorldView: UIView {
         guard i >= 0 && i < 3, glass[i] != nil else { return }
         let x = G.glass[i]
         let At = glassAt[i]
-        if ring[i] == nil {
+        if fxOn && ring[i] == nil {
             let r = DGSprite(at: At + SIMD3<Float>(0, 1, 0.6), sort: 18)
             r.picture("t_mat_circle", 21)
             r.verticalScale = cos(78 * Float.pi / 180)
@@ -486,7 +489,7 @@ final class MatchWorldView: UIView {
         glassNo[i]?.tint(.white)
         glass[i]?.tint(hot ? DGColor(r: 2, g: 2, b: 2, a: 1) : .white)
         ring[i]?.tint(DGColor(r: 2.2, g: 1.9, b: 2.1, a: 1))
-        ring[i]?.hidden = !there || !x.known || ringHiddenForShuffle
+        ring[i]?.hidden = !there || !x.known || ringHiddenForShuffle || !fxOn
     }
 
     func hideGlassNumberRing(_ i: Int) {
@@ -627,15 +630,19 @@ final class MatchWorldView: UIView {
 
     func openGlass(_ i: Int, fx: String) {
         guard i >= 0 && i < 3 else { return }
-        let e = DGSprite(at: glassAt[i] + SIMD3<Float>(0, 3, 36.7), sort: 30)
-        sprites.append(e)
-        e.anim(fx, 90, loop: false, vanish: true)
+        // Special Effects OFF: skip the fire/thunder/smoke overlay layer; keep glass state/number readable.
+        if fxOn {
+            let e = DGSprite(at: glassAt[i] + SIMD3<Float>(0, 3, 36.7), sort: 30)
+            sprites.append(e)
+            e.anim(fx, 90, loop: false, vanish: true)
+        }
         glassLoop(i)
         glassLook(i)
-        glassNo[i]?.hidden = true
+        if fxOn { glassNo[i]?.hidden = true }
     }
 
     func spawnEffect(at p: SIMD3<Float>, fx: String, sort: Int = 30, h: Float = 90) {
+        guard fxOn else { return }
         let e = DGSprite(at: p, sort: sort)
         sprites.append(e)
         e.anim(fx, h, loop: false, vanish: true)
